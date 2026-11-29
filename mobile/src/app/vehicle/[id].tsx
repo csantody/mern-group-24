@@ -18,6 +18,7 @@ export default function VehicleDetailScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      setError('');
       getVehicle(id)
         .then((d) => {
           if (active) setDoc(d);
@@ -82,7 +83,7 @@ export default function VehicleDetailScreen() {
           <Text style={styles.sectionTitle}>Recent sessions</Text>
         </View>
         <View style={{ gap: 10 }}>
-            {sessions.map((s) => (
+          {sessions.map((s) => (
             <SessionRow
               key={s.id}
               title={formatSessionDate(s.startedAt)}
@@ -107,6 +108,5 @@ const styles = StyleSheet.create({
   recent: { gap: 12, paddingTop: 8 },
   sectionHeading: { height: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 24, color: colors.white },
-  sample: { fontFamily: fonts.regular, fontSize: 11, color: colors.app.textMuted },
   empty: { fontFamily: fonts.regular, fontSize: 13, color: colors.app.textMuted },
 });
