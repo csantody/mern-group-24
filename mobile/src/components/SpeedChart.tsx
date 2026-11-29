@@ -3,26 +3,37 @@ import { useState } from 'react';
 import { View, Text, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { Path, Rect, Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { colors, fonts } from '@/theme';
-import { SpeedPoint } from '@/mockData';
+
+// One point on the chart: t = seconds, v = value (km/h, g, ...)
+export type ChartPoint = { t: number; v: number };
 
 // Figma: "Speed versus elapsed time" chart on the previous-session screen.
+// Works for any unit: pass `unit` and optionally `max` (otherwise the scale fits the data).
 // Layout numbers match the 306px-wide mobile frame; the width stretches to fit.
-const LEFT = 30; // space for the km/h labels
+const LEFT = 30; // space for the y-axis labels
 const RIGHT = 18;
 const TOP = 18;
 const PLOT_H = 113;
 const HEIGHT = 168; // includes the axis labels underneath
-const MAX_KMH = 100;
-const GRID = [100, 75, 50, 25, 0];
 
-export function SpeedChart({ points }: { points: SpeedPoint[] }) {
+// Round the top of the scale up to a tidy number (0.25 steps for g, 25 steps for km/h)
+function niceMax(points: ChartPoint[]) {
+  const peak = Math.max(0, ...points.map((p) => p.v));
+  const step = peak <= 5 ? 0.25 : 25;
+  return Math.max(step * 2, Math.ceil(peak / step) * step);
+}
+
+export function SpeedChart({ points, unit = 'km/h', max }: { points: ChartPoint[]; unit?: string; max?: number }) {
+  const top = max ?? niceMax(points);
+  const GRID = [1, 0.75, 0.5, 0.25, 0].map((f) => f * top);
+  const label = (v: number) => (top <= 5 ? v.toFixed(2) : String(Math.round(v)));
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
   const plotW = Math.max(width - LEFT - RIGHT, 1);
   const tEnd = points.length ? points[points.length - 1].t : 1;
   const x = (t: number) => LEFT + (t / tEnd) * plotW;
-  const y = (v: number) => TOP + PLOT_H - (Math.min(v, MAX_KMH) / MAX_KMH) * PLOT_H;
+  const y = (v: number) => TOP + PLOT_H - (Math.min(v, top) / top) * PLOT_H;
 
   const curve = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const area = points.length ? `${curve} L${x(tEnd).toFixed(1)},${TOP + PLOT_H} L${LEFT},${TOP + PLOT_H} Z` : '';
@@ -50,9 +61,9 @@ export function SpeedChart({ points }: { points: SpeedPoint[] }) {
       )}
 
       {/* Labels as RN Text so they use the loaded Inter font */}
-      <Text style={[styles.axis, { left: 0, top: 0 }]}>km/h</Text>
+      <Text style={[styles.axis, { left: 0, top: 0 }]}>{unit}</Text>
       {GRID.map((g) => (
-        <Text key={g} style={[styles.axis, { left: 0, top: y(g) - 6 }]}>{g}</Text>
+        <Text key={g} style={[styles.axis, { left: 0, top: y(g) - 6 }]}>{label(g)}</Text>
       ))}
       {width > 0 &&
         quarters.map((t, i) => (

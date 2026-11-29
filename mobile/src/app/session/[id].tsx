@@ -1,21 +1,54 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppScreen, BackLink } from '@/components/ui';
-import { SpeedChart } from '@/components/SpeedChart';
-import { getSession, getVehicle, formatKg } from '@/mockData';
+import { SpeedChart, ChartPoint } from '@/components/SpeedChart';
+import { getVehicle, VehicleDoc, formatSessionDate } from '@/api';
+import { formatKg } from '@/mockData';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly previous session · Dark mobile"
+// A session lives inside its vehicle's document, so this screen needs both IDs.
 export default function SessionDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const s = getSession(id); // TODO: SessionService.getSession()
-  const vehicle = getVehicle(s?.vehicleId);
+  const { id, vehicleId } = useLocalSearchParams<{ id: string; vehicleId: string }>();
+  const [doc, setDoc] = useState<VehicleDoc | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getVehicle(vehicleId)
+      .then(setDoc)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load session'))
+      .finally(() => setLoading(false));
+  }, [vehicleId]);
+
+  const s = doc?.sessions.find((x) => x.id === id);
+  const vehicle = doc?.vehicle;
+
+  // Horizontal g over time, smoothed with a 5-sample moving average (raw samples are noisy).
+  // Samples are already calibrated: x/y = along the road, z = vertical.
+  const points = useMemo<ChartPoint[]>(() => {
+    if (!s) return [];
+    const raw = s.samples.map((p) => Math.sqrt(p.x * p.x + p.y * p.y));
+    return s.samples.map((p, i) => {
+      const win = raw.slice(Math.max(0, i - 2), i + 3);
+      return { t: p.t, v: win.reduce((a, b) => a + b, 0) / win.length };
+    });
+  }, [s]);
+
+  if (loading) {
+    return (
+      <AppScreen>
+        <ActivityIndicator color={colors.accent} />
+      </AppScreen>
+    );
+  }
 
   if (!s) {
     return (
       <AppScreen>
         <BackLink label="Back to vehicle" height={44} onPress={() => router.back()} />
-        <Text style={styles.note}>Session not found.</Text>
+        <Text style={styles.note}>{error || 'Session not found.'}</Text>
       </AppScreen>
     );
   }
@@ -29,7 +62,7 @@ export default function SessionDetailScreen() {
           <View style={styles.meta}>
             <Text style={styles.metaVehicle}>{vehicle?.name ?? 'Vehicle'}</Text>
             <Text style={styles.metaDot}>·</Text>
-            <Text style={styles.metaDate}>{s.dateLabel}</Text>
+            <Text style={styles.metaDate}>{formatSessionDate(s.startedAt)}</Text>
           </View>
         </View>
       </View>
@@ -38,33 +71,30 @@ export default function SessionDetailScreen() {
         <View style={styles.chartHeader}>
           <View style={{ gap: 5 }}>
             <Text style={styles.chartTitle}>Acceleration</Text>
-            <Text style={styles.chartSub}>Speed over time</Text>
+            <Text style={styles.chartSub}>Horizontal g over time</Text>
           </View>
           <View style={{ gap: 2, alignItems: 'flex-end' }}>
-            <Text style={styles.best}>{s.zeroToHundredS.toFixed(1)} s</Text>
-            <Text style={styles.bestSub}>Best run · 0–100 km/h</Text>
+            <Text style={styles.best}>{s.peakG.toFixed(2)} g</Text>
+            <Text style={styles.bestSub}>Peak acceleration</Text>
           </View>
         </View>
 
-        <SpeedChart points={s.speedTrace} />
+        <SpeedChart points={points} unit="g" />
 
         <View style={styles.accelStats}>
-          <AccelStat label="0–100 km/h" value={`${s.zeroToHundredS.toFixed(1)} s`} />
+          <AccelStat label="Duration" value={`${s.durationS.toFixed(1)} s`} />
           <AccelStat label="Peak g" value={`${s.peakG.toFixed(2)} g`} />
-          <AccelStat label="Rolling avg" value={`${s.avgG.toFixed(2)} g`} />
+          <AccelStat label="Average g" value={`${s.avgG.toFixed(2)} g`} />
         </View>
       </View>
 
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Run statistics</Text>
         <View style={styles.row}>
-          <StatCard label="Estimated wheel power" value={`${s.powerHp} hp`} />
-          <StatCard label="Estimated torque" value={`${s.torqueLbFt} lb-ft`} />
+          <StatCard label="Duration" value={`${s.durationS.toFixed(1)} s`} />
+          <StatCard label="Samples saved" value={String(s.samples.length)} />
         </View>
-        <View style={styles.row}>
-          <StatCard label="Top speed" value={`${s.topSpeedKmh} km/h`} />
-          <StatCard label="Distance" value={`${s.distanceM} m`} />
-        </View>
+        <Text style={styles.note}>Speed, distance, power and torque need GPS and aren’t calculated yet.</Text>
       </View>
 
       {vehicle && (
@@ -83,7 +113,7 @@ export default function SessionDetailScreen() {
               <Text style={styles.weightValue}>{formatKg(vehicle.weightWithoutDriver)}</Text>
             </View>
           </View>
-          <Text style={styles.note}>Illustrative session · Sample results, not dyno measurements.</Text>
+          <Text style={styles.note}>Calibrated phone accelerometer · Not dyno measurements.</Text>
         </View>
       )}
     </AppScreen>
