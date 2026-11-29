@@ -185,6 +185,8 @@ export const MAX_SAMPLES = 1000;
 
 // Convert recorded readings to the API format: absolute ms → seconds since start.
 // If there are too many, keep every Nth one so the whole run still fits.
+const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
+
 export function toApiSamples(readings: SensorReading[]): ApiSample[] {
   if (readings.length === 0) return [];
   const t0 = readings[0].timestamp;
@@ -192,7 +194,8 @@ export function toApiSamples(readings: SensorReading[]): ApiSample[] {
   const out: ApiSample[] = [];
   for (let i = 0; i < readings.length && out.length < MAX_SAMPLES; i += step) {
     const r = readings[Math.floor(i)];
-    out.push({ t: (r.timestamp - t0) / 1000, x: r.x, y: r.y, z: r.z });
+    // Rounded (ms for t, 0.0001 g for x/y/z) to keep the request well under Express's 100 KB body limit
+    out.push({ t: round((r.timestamp - t0) / 1000, 3), x: round(r.x, 4), y: round(r.y, 4), z: round(r.z, 4) });
   }
   return out;
 }

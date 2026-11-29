@@ -1,10 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, Modal, Pressable, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Accelerometer } from 'expo-sensors';
 import { AppScreen, AppMark, BackLink, Button, MetricCard, MetricRow } from '@/components/ui';
 import { colors, fonts } from '@/theme';
-import { SensorReading } from '@/api';
+import { SensorReading, saveSession, toApiSamples } from '@/api';
+
+// ------------------------------------------------------------
+// Calibration: during the 3-2-1 countdown the phone sits still, so the average reading
+// is gravity. From it we build a "road frame": n = up/down (gravity), u and v = two
+// horizontal directions. Every sample is then stored as (reading − gravity) in that
+// frame, so x/y = acceleration along the road and z = vertical, at any mount angle.
+// ------------------------------------------------------------
+type Vec = { x: number; y: number; z: number };
+type RoadFrame = { g: Vec; u: Vec; v: Vec; n: Vec };
+
+const dot = (a: Vec, b: Vec) => a.x * b.x + a.y * b.y + a.z * b.z;
+const scale = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+const cross = (a: Vec, b: Vec): Vec => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+
+// Phone lying flat: gravity on +Z
+const FLAT_FRAME: RoadFrame = { g: { x: 0, y: 0, z: 1 }, u: { x: 1, y: 0, z: 0 }, v: { x: 0, y: 1, z: 0 }, n: { x: 0, y: 0, z: 1 } };
+
+function makeRoadFrame(sum: Vec & { count: number }): RoadFrame {
+  if (sum.count < 10) return FLAT_FRAME; // not enough readings to calibrate
+  const g = scale(sum, 1 / sum.count);
+  const len = Math.sqrt(dot(g, g));
+  if (len < 0.5) return FLAT_FRAME; // nonsense reading, fall back
+  const n = scale(g, 1 / len);
+  // Any vector not parallel to gravity, made perpendicular to it → first horizontal axis
+  const ref = Math.abs(n.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+  const r = { x: ref.x - dot(ref, n) * n.x, y: ref.y - dot(ref, n) * n.y, z: ref.z - dot(ref, n) * n.z };
+  const u = scale(r, 1 / Math.sqrt(dot(r, r)));
+  const v = cross(n, u); // second horizontal axis
+  return { g, u, v, n };
+}
 
 // Figma: "Accelly session · Dark mobile"
 export default function LiveSessionScreen() {
@@ -15,25 +45,46 @@ export default function LiveSessionScreen() {
   const [peakG, setPeakG] = useState(0);
   const [avgG, setAvgG] = useState(0);
   const [sampleCount, setSampleCount] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [countdown, setCountdown] = useState<number | null>(null); // 3, 2, 1, 0 (= GO!), null = hidden
 
   const samplesRef = useRef<SensorReading[]>([]);
   const recordingRef = useRef(false);
   const startTimeRef = useRef(0);
   const peakRef = useRef(0);
   const sumRef = useRef(0);
+  const calibratingRef = useRef(false);
+  const calibSumRef = useRef({ x: 0, y: 0, z: 0, count: 0 });
+  const frameRef = useRef<RoadFrame>(FLAT_FRAME);
   const soft = colors.app.textSoft;
 
   useEffect(() => {
     Accelerometer.setUpdateInterval(20); // 50 Hz
     const sub = Accelerometer.addListener((r) => {
+      // During the countdown: add up readings to find gravity
+      if (calibratingRef.current) {
+        const c = calibSumRef.current;
+        c.x += r.x;
+        c.y += r.y;
+        c.z += r.z;
+        c.count += 1;
+        return;
+      }
       if (!recordingRef.current) return;
 
-      const now = Date.now();
-      samplesRef.current.push({ timestamp: now, x: r.x, y: r.y, z: r.z });
+      // Remove gravity, then express the reading in the road frame
+      const f = frameRef.current;
+      const lin = { x: r.x - f.g.x, y: r.y - f.g.y, z: r.z - f.g.z };
+      const x = dot(lin, f.u);
+      const y = dot(lin, f.v);
+      const z = dot(lin, f.n);
 
-      // Horizontal acceleration, assuming the phone is lying flat (Z = gravity).
-      // Proper orientation calibration comes later.
-      const g = Math.sqrt(r.x * r.x + r.y * r.y);
+      const now = Date.now();
+      samplesRef.current.push({ timestamp: now, x, y, z });
+
+      // Horizontal (along-the-road) acceleration
+      const g = Math.sqrt(x * x + y * y);
       if (g > peakRef.current) peakRef.current = g;
       sumRef.current += g;
 
@@ -46,7 +97,36 @@ export default function LiveSessionScreen() {
     return () => sub.remove();
   }, []);
 
+  // Countdown: 3 → 2 → 1 → GO! (calibrates while counting, starts recording on GO)
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown > 0) {
+      const t = setTimeout(() => setCountdown(countdown - 1), 1000);
+      return () => clearTimeout(t);
+    }
+    // GO!
+    calibratingRef.current = false;
+    frameRef.current = makeRoadFrame(calibSumRef.current);
+    startRecording();
+    const t = setTimeout(() => setCountdown(null), 700); // let "GO!" show briefly
+    return () => clearTimeout(t);
+  }, [countdown]);
+
+  const startCountdown = () => {
+    setError('');
+    calibSumRef.current = { x: 0, y: 0, z: 0, count: 0 };
+    calibratingRef.current = true;
+    setCountdown(3);
+  };
+
+  const cancelCountdown = () => {
+    if (countdown === null || countdown === 0) return; // already recording
+    calibratingRef.current = false;
+    setCountdown(null);
+  };
+
   const startRecording = () => {
+    setError('');
     samplesRef.current = [];
     peakRef.current = 0;
     sumRef.current = 0;
@@ -59,11 +139,30 @@ export default function LiveSessionScreen() {
     setRecording(true);
   };
 
-  const stopRecording = () => {
+  // Stop recording and save the run to this vehicle (POST /api/vehicles/:id/sessions)
+  const stopRecording = async () => {
     recordingRef.current = false;
     setRecording(false);
-    // TODO: SessionService.saveSession(vehicleId, samplesRef.current)
-    console.log(`Recorded ${samplesRef.current.length} samples for vehicle ${vehicleId}`);
+
+    const readings = samplesRef.current;
+    if (!vehicleId) return setError('No vehicle selected. Go back and start the session from a vehicle.');
+    if (readings.length < 2) return setError('Run was too short to save.');
+
+    setSaving(true);
+    try {
+      await saveSession(vehicleId, {
+        startedAt: new Date(startTimeRef.current).toISOString(),
+        durationS: (readings[readings.length - 1].timestamp - readings[0].timestamp) / 1000,
+        peakG: peakRef.current,
+        avgG: sumRef.current / readings.length,
+        samples: toApiSamples(readings), // converts to seconds-since-start, max 1000 samples
+      });
+      router.back(); // Vehicle detail reloads and shows the new session at the top
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save session');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -76,7 +175,7 @@ export default function LiveSessionScreen() {
           <Text style={styles.title}>Session</Text>
         </View>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>{recording ? 'Recording' : 'Ready'}</Text>
+          <Text style={styles.badgeText}>{saving ? 'Saving' : recording ? 'Recording' : 'Ready'}</Text>
         </View>
       </View>
 
@@ -114,14 +213,29 @@ export default function LiveSessionScreen() {
       </View>
 
       <View style={styles.action}>
+        {!!error && <Text style={styles.error}>{error}</Text>}
         <Button
-          label={recording ? 'Stop session' : 'Start session'}
+          label={saving ? 'Saving…' : recording ? 'Stop & save' : 'Start session'}
           size="lg"
-          onPress={recording ? stopRecording : startRecording}
+          onPress={recording ? stopRecording : startCountdown}
+          disabled={saving || (countdown !== null && !recording)}
           style={recording ? { backgroundColor: '#D1342F' } : undefined}
         />
-        <Text style={styles.disclosure}>Phone flat · Horizontal acceleration only</Text>
+        <Text style={styles.disclosure}>Calibrates during the countdown · Keep the phone still until GO!</Text>
       </View>
+
+      {/* Full-screen 3-2-1-GO! countdown. Tap to cancel before GO. */}
+      <Modal visible={countdown !== null} transparent animationType="fade" statusBarTranslucent onRequestClose={cancelCountdown}>
+        <Pressable style={styles.overlay} onPress={cancelCountdown}>
+          <Text style={[styles.countdown, countdown === 0 && styles.go]}>{countdown === 0 ? 'GO!' : countdown}</Text>
+          {countdown !== 0 && (
+            <>
+              <Text style={styles.overlayText}>Hold still · calibrating</Text>
+              <Text style={styles.overlayHint}>Tap to cancel</Text>
+            </>
+          )}
+        </Pressable>
+      </Modal>
     </AppScreen>
   );
 }
@@ -134,6 +248,12 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.semibold, fontSize: 20, color: colors.white },
   badge: { backgroundColor: colors.app.badge, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   badgeText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.accent },
+  error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80', textAlign: 'center' },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: 'rgba(8,35,77,0.95)' },
+  countdown: { fontFamily: fonts.extrabold, fontSize: 160, lineHeight: 180, color: colors.white },
+  go: { color: colors.accent },
+  overlayText: { fontFamily: fonts.medium, fontSize: 16, color: colors.app.textMuted },
+  overlayHint: { fontFamily: fonts.regular, fontSize: 13, color: colors.app.textMuted, marginTop: 24 },
   overview: { gap: 12, paddingTop: 20 },
   runCard: { height: 228, gap: 16, paddingHorizontal: 22, paddingVertical: 16, borderRadius: 26, backgroundColor: colors.primary },
   runRange: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
