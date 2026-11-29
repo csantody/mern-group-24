@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, ImagePlus } from 'lucide-react-native';
+import { Check, ImagePlus, Trash2 } from 'lucide-react-native';
 import { AppScreen, TextField, Button } from '@/components/ui';
-import { getUser, getVehicle, createVehicle, updateVehicle, VehicleDoc } from '@/api';
+import { getUser, getVehicle, createVehicle, updateVehicle, deleteVehicle, VehicleDoc } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly add vehicle · Dark mobile"
@@ -68,6 +68,29 @@ export default function AddVehicleScreen() {
     }
   };
 
+  // Edit mode only: confirm, delete the car (and its sessions), then go back to the tabs
+  const handleDelete = () => {
+    if (!existing) return;
+    Alert.alert('Delete vehicle?', `“${existing.vehicle.name}” and all of its sessions will be permanently deleted.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setError('');
+          setSaving(true);
+          try {
+            await deleteVehicle(existing._id);
+            router.dismissAll(); // closes Edit + Vehicle detail; Home/Garage reload on focus
+          } catch (e) {
+            setError(e instanceof Error ? e.message : 'Could not delete vehicle');
+            setSaving(false);
+          }
+        },
+      },
+    ]);
+  };
+
   if (loadingExisting) {
     return (
       <AppScreen>
@@ -126,6 +149,16 @@ export default function AddVehicleScreen() {
           disabled={saving}
         />
         <Button label="Cancel" variant="secondary" onPress={() => router.back()} />
+        {existing && (
+          <Button
+            label="Delete vehicle"
+            variant="secondary"
+            icon={<Trash2 size={18} color={colors.white} strokeWidth={1.7} />}
+            onPress={handleDelete}
+            disabled={saving}
+            style={styles.delete}
+          />
+        )}
         <Text style={styles.note}>Save to your garage. You can edit specs later.</Text>
       </View>
     </AppScreen>
@@ -135,6 +168,7 @@ export default function AddVehicleScreen() {
 const styles = StyleSheet.create({
   crumb: { fontFamily: fonts.medium, fontSize: 13, color: colors.accent },
   error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80' },
+  delete: { backgroundColor: 'rgba(209,52,47,0.25)', borderColor: '#D1342F' },
   heading: { fontFamily: fonts.semibold, fontSize: 30, lineHeight: 36, color: colors.white },
   formCard: {
     gap: 16,
