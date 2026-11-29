@@ -3,8 +3,7 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-nati
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { CarFront } from 'lucide-react-native';
 import { AppScreen, BackLink, Button, MetricCard, MetricRow, SessionRow } from '@/components/ui';
-import { getVehicle, VehicleDoc, formatSessionDate } from '@/api';
-import { formatKg } from '@/mockData';
+import { getVehicle, VehicleDoc, formatSessionDate, formatKg } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly vehicle detail · Dark mobile"

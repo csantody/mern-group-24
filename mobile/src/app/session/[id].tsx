@@ -3,8 +3,7 @@ import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppScreen, BackLink } from '@/components/ui';
 import { SpeedChart, ChartPoint } from '@/components/SpeedChart';
-import { getVehicle, VehicleDoc, formatSessionDate } from '@/api';
-import { formatKg } from '@/mockData';
+import { getVehicle, VehicleDoc, formatSessionDate, formatKg } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly previous session · Dark mobile"

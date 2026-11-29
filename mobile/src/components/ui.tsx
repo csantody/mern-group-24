@@ -7,7 +7,6 @@ import { ArrowLeft, CarFront, ChevronRight } from 'lucide-react-native';
 import { APP_MARK_XML, RIM_ICON_XML } from '@/logo';
 import { colors, fonts } from '@/theme';
 import { getUser } from '@/api';
-//import { SessionSummary } from '@/mockData';
 
 // ------------------------------------------------------------
 // AppMark

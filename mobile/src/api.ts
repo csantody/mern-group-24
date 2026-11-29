@@ -24,7 +24,9 @@ async function request<T>(method: string, path: string, body?: object): Promise<
     data.error =
       res.status === 404
         ? 'This feature isn’t available on the server yet (404). The backend may need to be redeployed.'
-        : `Server error (${res.status}). Please try again.`;
+        : res.status === 429
+          ? 'Too many attempts. Please wait a few minutes and try again.'
+          : `Server error (${res.status}). Please try again.`;
   }
   return { ok: res.ok, status: res.status, data };
 }
@@ -205,6 +207,10 @@ export async function saveSession(vehicleId: string, session: Omit<Session, 'id'
   return unwrap(res, 'Could not save session').session;
 }
 
+// 1375 → "1,375 kg"
+export const formatKg = (kg: number) => `${String(Math.round(kg)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} kg`;
+
+// "2026-11-16T21:05:00.000Z" → "Nov 16 · 4:05 PM" in the phone's time zone
 export function formatSessionDate(iso: string) {
   const d = new Date(iso);
   const date = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
