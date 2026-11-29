@@ -1,18 +1,37 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { AppScreen, VehicleRow, Button } from '@/components/ui';
-import { mockVehicles } from '@/mockData';
+import { useVehicles } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Not in Figma: reuses the Home garage list styling
 export default function GarageScreen() {
+  const { vehicles, loading, error } = useVehicles();
+
   return (
     <AppScreen gap={24} edges={['top']}>
-      <Text style={styles.heading}>Garage</Text>
+      <View style={styles.headingRow}>
+        <Text style={styles.heading}>Garage</Text>
+        {!loading && (
+          <Text style={styles.description}>
+            {vehicles.length} {vehicles.length === 1 ? 'vehicle' : 'vehicles'}
+          </Text>
+        )}
+      </View>
       <View style={{ gap: 12 }}>
-        {mockVehicles.map((v) => (
-          <VehicleRow key={v.id} name={v.name} onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: v.id } })} />
+        {loading && <ActivityIndicator color={colors.accent} />}
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        {!loading && !error && vehicles.length === 0 && (
+          <Text style={styles.description}>No vehicles yet. Add your first one below.</Text>
+        )}
+
+        {vehicles.map((doc) => (
+          <VehicleRow
+            key={doc._id}
+            name={doc.vehicle.name}
+            onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: doc._id } })}
+          />
         ))}
         <Button
           label="Add vehicle"
@@ -27,4 +46,7 @@ export default function GarageScreen() {
 
 const styles = StyleSheet.create({
   heading: { fontFamily: fonts.semibold, fontSize: 28, lineHeight: 34, color: colors.white },
+  headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  description: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 20, color: colors.app.textMuted },
+  error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80' },
 });

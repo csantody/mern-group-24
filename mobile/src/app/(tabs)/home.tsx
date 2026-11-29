@@ -1,45 +1,14 @@
-import { useCallback, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { AppScreen, VehicleRow, Button } from '@/components/ui';
-//import { mockVehicles } from '@/mockData';
-
-import { getUser, getVehicles, VehicleDoc } from '@/api';
+import { getUser, useVehicles } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly home · Dark mobile"
 export default function HomeScreen() {
   const user = getUser();
-  const [vehicles, setVehicles] = useState<VehicleDoc[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  // Runs every time Home comes into view, so a car you just added shows up when you come back
-  useFocusEffect(
-    useCallback(() => {
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      let active = true; // becomes false if you leave the screen before the request finishes
-      setError('');
-      getVehicles(user.id)
-        .then((docs) => {
-          if (active) setVehicles(docs);
-        })
-        .catch((e) => {
-          if (active) setError(e instanceof Error ? e.message : 'Could not load vehicles');
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => {
-        active = false;
-      };
-    }, [user?.id]),
-  );
-  
+  const { vehicles, loading, error } = useVehicles();
 
   return (
     <AppScreen gap={24} edges={['top']}>

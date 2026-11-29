@@ -1,3 +1,5 @@
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 
 // APIClient: every request to Jasmine's Express API goes through here.
@@ -205,4 +207,39 @@ export function formatSessionDate(iso: string) {
   const date = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return `${date} · ${time}`;
+}
+
+// Loads the signed-in user's vehicles, and reloads every time the screen comes into view
+// (so a car added or edited on another screen shows up on return). Used by Home and Garage.
+export function useVehicles() {
+  const user = getUser();
+  const [vehicles, setVehicles] = useState<VehicleDoc[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      let active = true; // becomes false if you leave the screen before the request finishes
+      setError('');
+      getVehicles(user.id)
+        .then((docs) => {
+          if (active) setVehicles(docs);
+        })
+        .catch((e) => {
+          if (active) setError(e instanceof Error ? e.message : 'Could not load vehicles');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, [user?.id]),
+  );
+
+  return { vehicles, loading, error };
 }
