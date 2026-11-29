@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { router } from 'expo-router';
-import { AuthScreen, AuthField } from '@/components/AuthScreen';
-import { login, saveUser } from '@/api';
+import { router, useLocalSearchParams } from 'expo-router';
+import { AuthScreen, AuthField, AuthLink } from '@/components/AuthScreen';
+import { login, saveUser, ApiError } from '@/api';
 
 export default function LoginScreen() {
+  // Register sends people here with a "check your email" message
+  const { notice } = useLocalSearchParams<{ notice?: string }>();
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -15,6 +18,7 @@ export default function LoginScreen() {
       return;
     }
     setError('');
+    setNeedsVerification(false);
     setLoading(true);
     try {
       const user = await login(username.trim(), password);
@@ -22,6 +26,8 @@ export default function LoginScreen() {
       router.replace('/home');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not reach the server.');
+      // 403 = account exists but the email hasn't been verified yet
+      if (e instanceof ApiError && e.status === 403) setNeedsVerification(true);
     } finally {
       setLoading(false);
     }
@@ -37,11 +43,24 @@ export default function LoginScreen() {
       footerLink="Sign up"
       onFooterLink={() => router.replace('/register')}
       error={error}
+      notice={error ? undefined : notice}
       loading={loading}
       onSubmit={handleSubmit}
     >
       <AuthField label="Username" placeholder="Enter your username" value={username} onChangeText={setUsername} autoCapitalize="none" autoComplete="username" />
-      <AuthField label="Password" link="Forgot password?" placeholder="••••••••" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
+      <AuthField
+        label="Password"
+        link="Forgot password?"
+        onLinkPress={() => router.push('/forgot-password')}
+        placeholder="••••••••"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="password"
+      />
+      {needsVerification && (
+        <AuthLink label="Resend verification email" onPress={() => router.push({ pathname: '/forgot-password', params: { mode: 'verify' } })} />
+      )}
     </AuthScreen>
   );
 }

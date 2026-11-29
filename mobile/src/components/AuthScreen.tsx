@@ -16,7 +16,9 @@ type Props = {
   onFooterLink: () => void;
   children: ReactNode; // the form fields
   error?: string;
+  notice?: string; // success / info message (e.g. "Check your email")
   loading?: boolean;
+  showRemember?: boolean; // hide "Remember me" on screens that don't log in
   onSubmit: (remember: boolean) => void;
 };
 
@@ -57,6 +59,7 @@ export function AuthScreen(p: Props) {
             </View>
 
             {!!p.error && <Text style={styles.error}>{p.error}</Text>}
+            {!!p.notice && <Text style={styles.notice}>{p.notice}</Text>}
 
             <View style={{ gap: 20 }}>{p.children}</View>
 
@@ -69,10 +72,14 @@ export function AuthScreen(p: Props) {
             </Pressable>
 
             <View style={styles.rowBetween}>
-              <Pressable style={styles.remember} onPress={() => setRemember(!remember)} hitSlop={8}>
-                <View style={styles.checkbox}>{remember && <Check size={12} color={colors.primary} strokeWidth={2} />}</View>
-                <Text style={styles.rememberText}>Remember me</Text>
-              </Pressable>
+              {p.showRemember !== false ? (
+                <Pressable style={styles.remember} onPress={() => setRemember(!remember)} hitSlop={8}>
+                  <View style={styles.checkbox}>{remember && <Check size={12} color={colors.primary} strokeWidth={2} />}</View>
+                  <Text style={styles.rememberText}>Remember me</Text>
+                </Pressable>
+              ) : (
+                <View />
+              )}
               <Pressable onPress={p.onFooterLink} hitSlop={8}>
                 <Text style={styles.link}>{p.footerLink}</Text>
               </Pressable>
@@ -85,15 +92,28 @@ export function AuthScreen(p: Props) {
 }
 
 // One labelled input, styled like the Figma auth fields
-export function AuthField({ label, link, ...inputProps }: { label: string; link?: string } & TextInputProps) {
+export function AuthField({ label, link, onLinkPress, ...inputProps }: { label: string; link?: string; onLinkPress?: () => void } & TextInputProps) {
   return (
     <View style={styles.group}>
       <View style={styles.rowBetween}>
         <Text style={styles.label}>{label}</Text>
-        {!!link && <Text style={styles.link}>{link}</Text>}
+        {!!link && (
+          <Pressable onPress={onLinkPress} hitSlop={8}>
+            <Text style={styles.link}>{link}</Text>
+          </Pressable>
+        )}
       </View>
       <TextInput style={styles.input} placeholderTextColor={colors.auth.muted} {...inputProps} />
     </View>
+  );
+}
+
+// Small blue text link shown under the fields (e.g. "Resend verification email")
+export function AuthLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+      <Text style={styles.link}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -122,6 +142,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontFamily: fonts.bold, fontSize: 32, color: colors.white },
   cardText: { fontFamily: fonts.regular, fontSize: 16, color: colors.auth.muted },
   error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80' },
+  notice: { fontFamily: fonts.medium, fontSize: 14, color: colors.accent },
   group: { gap: 8 },
   label: { fontFamily: fonts.semibold, fontSize: 14, color: colors.white },
   link: { fontFamily: fonts.semibold, fontSize: 14, color: colors.primary },

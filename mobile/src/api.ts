@@ -17,6 +17,13 @@ async function request<T>(method: string, path: string, body?: object): Promise<
   });
   // Some error responses (like 404) are HTML, not JSON, so don't crash on them
   const data = await res.json().catch(() => ({}));
+  // Give non-JSON errors a readable message instead of a generic fallback
+  if (!res.ok && !data.error) {
+    data.error =
+      res.status === 404
+        ? 'This feature isn’t available on the server yet (404). The backend may need to be redeployed.'
+        : `Server error (${res.status}). Please try again.`;
+  }
   return { ok: res.ok, status: res.status, data };
 }
 
@@ -27,7 +34,18 @@ export const api = {
   delete: <T>(path: string) => request<T>('DELETE', path),
 };
 
-// Auth: POST /api/login and POST /api/register
+// Auth: /api/login, /api/register, /api/forgot-password, /api/resend-verification
+
+// An error that keeps the HTTP status, so screens can react to specific cases
+// (e.g. 403 = email not verified yet on login)
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 // Matches the "user" object returned by POST /api/login
 export type User = {
   id: string;
@@ -49,14 +67,30 @@ export type NewUser = {
 
 export async function login(username: string, password: string): Promise<User> {
   const res = await api.post<{ message: string; user: User }>('/login', { login: username, password });
-  if (!res.ok) throw new Error(res.data.error ?? 'Login failed');
+  if (!res.ok) throw new ApiError(res.data.error ?? 'Login failed', res.status);
   return res.data.user;
 }
 
+// Returns the server's message, e.g. "Account created. Check your email to verify your account."
+// New accounts must verify their email before they can log in.
 export async function register(newUser: NewUser): Promise<string> {
   const res = await api.post<{ message: string; userId: string }>('/register', newUser);
-  if (!res.ok) throw new Error(res.data.error ?? 'Registration failed');
-  return res.data.userId;
+  if (!res.ok) throw new ApiError(res.data.error ?? 'Registration failed', res.status);
+  return res.data.message;
+}
+
+// Emails a password reset link (the reset itself happens on the web page in that email)
+export async function forgotPassword(email: string): Promise<string> {
+  const res = await api.post<{ message: string }>('/forgot-password', { email });
+  if (!res.ok) throw new ApiError(res.data.error ?? 'Could not send reset email', res.status);
+  return res.data.message;
+}
+
+// Emails a new verification link
+export async function resendVerification(email: string): Promise<string> {
+  const res = await api.post<{ message: string }>('/resend-verification', { email });
+  if (!res.ok) throw new ApiError(res.data.error ?? 'Could not send verification email', res.status);
+  return res.data.message;
 }
 
 // Signed-in user (saved on the phone; no token from the API yet)
