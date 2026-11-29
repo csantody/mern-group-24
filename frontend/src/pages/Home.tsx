@@ -1,50 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
-import Logo from '../components/Logo.tsx'
-import { clearUser, getUser } from '../api.ts'
+import { Link, Navigate } from 'react-router-dom'
+import AppHeader from '../components/AppHeader.tsx'
+import { getUser } from '../api.ts'
+import { sampleVehicles, type BodyStyle, type Vehicle } from '../sampleData.ts'
+import { analyzeSession, formatSessionDate } from '../sessionMath.ts'
 import './Home.css'
-
-type BodyStyle = 'hatch' | 'roadster'
-
-type Vehicle = {
-  id: string
-  name: string
-  withDriver: number
-  withoutDriver: number
-  body: BodyStyle
-}
-
-type Session = {
-  id: string
-  vehicleId: string
-  date: string
-  zeroTo100: number
-  hp: number
-}
 
 type VehicleForm = {
   name: string
   withDriver: string
   withoutDriver: string
 }
-
-const sampleVehicles: Vehicle[] = [
-  { id: 'gti', name: 'Daily GTI', withDriver: 1450, withoutDriver: 1375, body: 'hatch' },
-  { id: 'mx5', name: 'Weekend MX-5', withDriver: 1135, withoutDriver: 1060, body: 'roadster' },
-]
-
-const sampleSessions: Session[] = [
-  { id: 's1', vehicleId: 'gti', date: '26 Oct · 16:42', zeroTo100: 7.4, hp: 420 },
-  { id: 's2', vehicleId: 'gti', date: '24 Oct · 09:18', zeroTo100: 7.6, hp: 410 },
-  { id: 's3', vehicleId: 'gti', date: '19 Oct · 18:05', zeroTo100: 7.9, hp: 398 },
-  { id: 's4', vehicleId: 'mx5', date: '22 Oct · 11:30', zeroTo100: 6.9, hp: 181 },
-]
-
-const tabs = [
-  { id: 'tabHome', label: 'Home', href: '#top' },
-  { id: 'tabGarage', label: 'Garage', href: '#garage' },
-  { id: 'tabSessions', label: 'Sessions', href: '#sessions' },
-]
 
 const emptyForm: VehicleForm = { name: '', withDriver: '', withoutDriver: '' }
 
@@ -103,7 +69,6 @@ function formatKg(value: number) {
 }
 
 function Home() {
-  const navigate = useNavigate()
   const user = getUser()
   const [vehicles, setVehicles] = useState<Vehicle[]>(sampleVehicles)
   const [selectedId, setSelectedId] = useState(sampleVehicles[0].id)
@@ -112,25 +77,23 @@ function Home() {
   const [formError, setFormError] = useState('')
   const [showDetails, setShowDetails] = useState(false)
   const [showAllSessions, setShowAllSessions] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
 
   if (!user) {
     return <Navigate to="/login" replace />
   }
 
   const selected = vehicles.find((v) => v.id === selectedId) ?? vehicles[0]
-  const vehicleSessions = selected ? sampleSessions.filter((s) => s.vehicleId === selected.id) : []
-  const visibleSessions = showAllSessions ? vehicleSessions : vehicleSessions.slice(0, 2)
-  const bestSession = vehicleSessions.reduce<Session | null>(
-    (best, s) => (!best || s.zeroTo100 < best.zeroTo100 ? s : best),
+  const sessionRows = selected
+    ? selected.sessions.map((session) => ({ session, stats: analyzeSession(session, selected.withDriver) }))
+    : []
+  const visibleSessions = showAllSessions ? sessionRows : sessionRows.slice(0, 2)
+  const bestRun = sessionRows.reduce<(typeof sessionRows)[number] | null>(
+    (best, row) =>
+      row.stats.zeroTo100 !== null && (!best || row.stats.zeroTo100 < (best.stats.zeroTo100 ?? Infinity))
+        ? row
+        : best,
     null,
   )
-  const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase()
-
-  const handleLogout = () => {
-    clearUser()
-    navigate('/')
-  }
 
   const openAddForm = () => {
     setForm(emptyForm)
@@ -177,7 +140,7 @@ function Home() {
       )
     } else {
       const id = `v${Date.now()}`
-      setVehicles((list) => [...list, { id, name, withDriver, withoutDriver, body: 'hatch' }])
+      setVehicles((list) => [...list, { id, name, withDriver, withoutDriver, body: 'hatch', sessions: [] }])
       setSelectedId(id)
     }
     closeForm()
@@ -191,63 +154,7 @@ function Home() {
 
   return (
     <div className="home" id="top">
-      <header className="home-nav">
-        <a className="home-brand" href="/" aria-label="Accelly landing page">
-          <Logo size="sm" />
-        </a>
-        <nav className="home-tabs" aria-label="Main">
-          {tabs.map((tab, index) => (
-            <a
-              key={tab.id}
-              id={tab.id}
-              href={tab.href}
-              className={index === 0 ? 'home-tab home-tab-active' : 'home-tab'}
-              aria-current={index === 0 ? 'page' : undefined}
-            >
-              {tab.label}
-            </a>
-          ))}
-        </nav>
-        <div className="home-actions">
-          <button id="helpButton" type="button" className="icon-button" aria-label="Help">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <path
-                d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 16.8v.2"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-          <div className="avatar-wrap">
-            <button
-              id="avatarButton"
-              type="button"
-              className="avatar"
-              aria-label="Account menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {initials || '?'}
-            </button>
-            {menuOpen && (
-              <div className="avatar-menu" role="menu">
-                <div className="avatar-menu-user">
-                  <strong>
-                    {user.firstName} {user.lastName}
-                  </strong>
-                  <small>{user.email}</small>
-                </div>
-                <button id="logout" type="button" role="menuitem" className="avatar-menu-item" onClick={handleLogout}>
-                  Log out
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      <AppHeader user={user} active="tabHome" />
 
       <main className="home-main">
         <div className="home-heading">
@@ -372,13 +279,13 @@ function Home() {
                     </div>
                     <div>
                       <dt>Best 0-100</dt>
-                      <dd>{bestSession ? `${bestSession.zeroTo100.toFixed(1)} s` : '—'}</dd>
+                      <dd>{bestRun?.stats.zeroTo100 != null ? `${bestRun.stats.zeroTo100.toFixed(1)} s` : '—'}</dd>
                     </div>
                     <div>
                       <dt>Power to weight</dt>
                       <dd>
-                        {bestSession
-                          ? `${Math.round((bestSession.hp / selected.withDriver) * 1000)} hp/t`
+                        {bestRun
+                          ? `${Math.round((bestRun.stats.peakPowerHp / selected.withDriver) * 1000)} hp/t`
                           : '—'}
                       </dd>
                     </div>
@@ -413,7 +320,7 @@ function Home() {
               <div className="sessions" id="sessions">
                 <div className="section-head">
                   <h2>Recent sessions</h2>
-                  {vehicleSessions.length > 2 && (
+                  {sessionRows.length > 2 && (
                     <button
                       id="viewAllSessions"
                       type="button"
@@ -428,22 +335,28 @@ function Home() {
                   <p className="sessions-empty">No sessions yet. Record your first run from the mobile app.</p>
                 ) : (
                   <ul className="session-list">
-                    {visibleSessions.map((session) => (
-                      <li key={session.id} className="session-item">
-                        <div>
-                          <strong>{selected.name}</strong>
-                          <small>{session.date}</small>
-                        </div>
-                        <div className="session-stats">
+                    {visibleSessions.map(({ session, stats }) => (
+                      <li key={session.id}>
+                        <Link
+                          id={`session-${session.id}`}
+                          to={`/sessions/${selected.id}/${session.id}`}
+                          className="session-item session-link"
+                        >
                           <div>
-                            <strong>{session.zeroTo100.toFixed(1)} s</strong>
-                            <small>0-100 km/h</small>
+                            <strong>{selected.name}</strong>
+                            <small>{formatSessionDate(session.startedAt)}</small>
                           </div>
-                          <div>
-                            <strong>{session.hp} hp</strong>
-                            <small>Est. wheel</small>
+                          <div className="session-stats">
+                            <div>
+                              <strong>{stats.zeroTo100 !== null ? `${stats.zeroTo100.toFixed(1)} s` : '—'}</strong>
+                              <small>0-100 km/h</small>
+                            </div>
+                            <div>
+                              <strong>{Math.round(stats.peakPowerHp)} hp</strong>
+                              <small>Est. wheel</small>
+                            </div>
                           </div>
-                        </div>
+                        </Link>
                       </li>
                     ))}
                   </ul>

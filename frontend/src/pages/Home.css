@@ -571,6 +571,21 @@
   font-weight: 700;
 }
 
+.session-link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.session-link:hover {
+  border-color: var(--primary);
+}
+
+.session-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 .sessions-empty {
   margin: 16px 0 0;
   padding: 20px;

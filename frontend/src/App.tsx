@@ -8,6 +8,7 @@ import CheckEmail from './pages/CheckEmail.tsx'
 import VerifyEmail from './pages/VerifyEmail.tsx'
 import ForgotPassword from './pages/ForgotPassword.tsx'
 import ResetPassword from './pages/ResetPassword.tsx'
+import SessionOverview from './pages/SessionOverview.tsx'
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/sessions/:vehicleId/:sessionId" element={<SessionOverview />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
