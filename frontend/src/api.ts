@@ -25,12 +25,34 @@ async function postJson(path: string, body: object) {
   return { status: res.status, data }
 }
 
+async function getJson(path: string) {
+  const res = await fetch('/api' + path)
+  const data = await res.json().catch(() => ({}))
+  return { status: res.status, data }
+}
+
 export function loginUser(login: string, password: string) {
   return postJson('/login', { login, password })
 }
 
 export function registerUser(newUser: NewUser) {
   return postJson('/register', newUser)
+}
+
+export function resendVerification(email: string) {
+  return postJson('/resend-verification', { email })
+}
+
+export function verifyEmail(token: string) {
+  return getJson('/verify-email?token=' + encodeURIComponent(token))
+}
+
+export function forgotPassword(email: string) {
+  return postJson('/forgot-password', { email })
+}
+
+export function resetPassword(token: string, newPassword: string) {
+  return postJson('/reset-password', { token, newPassword })
 }
 
 export function saveUser(user: User) {

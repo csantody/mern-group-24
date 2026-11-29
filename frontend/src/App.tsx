@@ -4,6 +4,10 @@ import Register from './pages/Register.tsx'
 import LoginFailed from './pages/LoginFailed.tsx'
 import Landing from './pages/Landing.tsx'
 import Home from './pages/Home.tsx'
+import CheckEmail from './pages/CheckEmail.tsx'
+import VerifyEmail from './pages/VerifyEmail.tsx'
+import ForgotPassword from './pages/ForgotPassword.tsx'
+import ResetPassword from './pages/ResetPassword.tsx'
 
 function App() {
   return (
@@ -13,6 +17,10 @@ function App() {
       <Route path="/register" element={<Register />} />
       <Route path="/login-failed" element={<LoginFailed />} />
       <Route path="/home" element={<Home />} />
+      <Route path="/check-email" element={<CheckEmail />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

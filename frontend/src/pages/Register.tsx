@@ -26,9 +26,10 @@ function Register() {
         login: login.trim(),
         password,
       })
-      if (status === 201) {
-        // Back to the login page with a success message
-        navigate('/login', { state: { registered: true } })
+      if (status === 201 || status === 503) {
+        navigate('/check-email', {
+          state: { registered: true, email: email.trim(), emailFailed: status === 503 },
+        })
       } else {
         setError(data.error || 'Something went wrong. Please try again.')
       }

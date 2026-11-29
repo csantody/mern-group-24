@@ -221,6 +221,31 @@
   color: #1e6b3a;
 }
 
+.entry-forgot {
+  align-self: flex-end;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.entry-forgot:hover,
+.entry-message a {
+  text-decoration: underline;
+}
+
+.entry-message a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.entry-button-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 /* ---------- Narrow screens: stack ---------- */
 @media (max-width: 900px) {
   .entry-page {

@@ -12,10 +12,12 @@ function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [needsVerify, setNeedsVerify] = useState(false)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError('')
+    setNeedsVerify(false)
     setLoading(true)
     try {
       const { status, data } = await loginUser(login.trim(), password)
@@ -25,6 +27,9 @@ function Login() {
       } else if (status === 401) {
         // Wrong username or password -> generic error page
         navigate('/login-failed')
+      } else if (status === 403) {
+        setNeedsVerify(true)
+        setError(data.error || 'Please verify your email before logging in.')
       } else {
         setError(data.error || 'Something went wrong. Please try again.')
       }
@@ -54,6 +59,14 @@ function Login() {
         {error && (
           <p className="entry-message entry-message-error" role="alert">
             {error}
+            {needsVerify && (
+              <>
+                {' '}
+                <Link id="loginResendVerification" to="/check-email">
+                  Resend verification email
+                </Link>
+              </>
+            )}
           </p>
         )}
 
@@ -81,6 +94,9 @@ function Login() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <Link id="forgotPassword" to="/forgot-password" className="entry-forgot">
+              Forgot Password?
+            </Link>
           </div>
         </div>
 
