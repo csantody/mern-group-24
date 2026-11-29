@@ -60,7 +60,9 @@ export default function LiveSessionScreen() {
   const soft = colors.app.textSoft;
 
   useEffect(() => {
-    Accelerometer.setUpdateInterval(20); // 50 Hz
+    // 20 Hz: plenty for a car's acceleration, and a run of up to ~50 s fits the API's 1000-sample limit
+    // without thinning (longer runs are thinned evenly by toApiSamples)
+    Accelerometer.setUpdateInterval(50);
     const sub = Accelerometer.addListener((r) => {
       // During the countdown: add up readings to find gravity
       if (calibratingRef.current) {

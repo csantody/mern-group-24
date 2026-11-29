@@ -1,7 +1,6 @@
 import { ReactNode, useState } from 'react';
-import { View, Text, TextInput, TextInputProps, Pressable, ScrollView, Image, KeyboardAvoidingView, Platform, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TextInputProps, Pressable, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Check } from 'lucide-react-native';
 import { AuthLogo } from '@/components/ui';
 import { colors, fonts } from '@/theme';
@@ -39,16 +38,6 @@ export function AuthScreen(p: Props) {
             <View style={{ gap: 12 }}>
               <Text style={styles.heroTitle}>{p.heroTitle}</Text>
               <Text style={styles.heroText}>{p.heroText}</Text>
-            </View>
-            <View style={styles.heroVisual}>
-              <Image source={require('@/assets/images/hero.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />
-              <LinearGradient
-                colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.8)']}
-                locations={[0.25, 0.75]}
-                start={{ x: 0.25, y: 0 }}
-                end={{ x: 0.75, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
             </View>
           </View>
 
@@ -125,7 +114,6 @@ const styles = StyleSheet.create({
   hero: { gap: 16 },
   heroTitle: { fontFamily: fonts.extrabold, fontSize: 40, lineHeight: 46, color: colors.white },
   heroText: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.auth.muted },
-  heroVisual: { height: 220, borderRadius: 24, overflow: 'hidden' },
   card: {
     gap: 24,
     padding: 24,
