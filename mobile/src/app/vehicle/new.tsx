@@ -1,20 +1,80 @@
-import { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, ImagePlus } from 'lucide-react-native';
 import { AppScreen, TextField, Button } from '@/components/ui';
-import { getVehicle } from '@/mockData';
+import { getUser, getVehicle, createVehicle, updateVehicle, VehicleDoc } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly add vehicle · Dark mobile"
-// Also used for editing: /vehicle/new?id=v1 pre-fills the form.
+// Also used for editing: /vehicle/new?id=<vehicle _id> loads the car and pre-fills the form.
 export default function AddVehicleScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const existing = getVehicle(id);
+  const [existing, setExisting] = useState<VehicleDoc | null>(null);
+  const [loadingExisting, setLoadingExisting] = useState(!!id);
 
-  const [name, setName] = useState(existing?.name ?? '');
-  const [weightWithout, setWeightWithout] = useState(existing ? String(existing.weightWithoutDriver) : '');
-  const [weightWith, setWeightWith] = useState(existing ? String(existing.weightWithDriver) : '');
+  const [name, setName] = useState('');
+  const [weightWithout, setWeightWithout] = useState('');
+  const [weightWith, setWeightWith] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Edit mode: load the car and fill in the form
+  useEffect(() => {
+    if (!id) return;
+    getVehicle(id)
+      .then((doc) => {
+        setExisting(doc);
+        setName(doc.vehicle.name);
+        setWeightWithout(String(doc.vehicle.weightWithoutDriver));
+        setWeightWith(String(doc.vehicle.weightWithDriver));
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load vehicle'))
+      .finally(() => setLoadingExisting(false));
+  }, [id]);
+
+  const handleSave = async () => {
+    const user = getUser();
+    const without = parseFloat(weightWithout.replace(',', '.'));
+    const withDriver = parseFloat(weightWith.replace(',', '.'));
+
+    // Same rules the API checks, so the user gets the message before sending
+    if (!user) return setError('You are signed out. Please log in again.');
+    if (!name.trim()) return setError('Enter a vehicle name.');
+    if (!(without > 0) || !(withDriver > 0)) return setError('Weights must be positive numbers.');
+    if (withDriver < without) return setError('Weight with driver can’t be less than without driver.');
+
+    setError('');
+    setSaving(true);
+    try {
+      const info = {
+        userId: user.id,
+        name: name.trim(),
+        weightWithoutDriver: without,
+        weightWithDriver: withDriver,
+        photoUrl: existing?.vehicle.photoUrl ?? null,
+      };
+      if (existing) {
+        await updateVehicle(existing._id, info);
+        router.back(); // back to the vehicle's detail screen, which reloads
+      } else {
+        const doc = await createVehicle(info);
+        router.replace({ pathname: '/vehicle/[id]', params: { id: doc._id } }); // open the new car
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save vehicle');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loadingExisting) {
+    return (
+      <AppScreen>
+        <ActivityIndicator color={colors.accent} />
+      </AppScreen>
+    );
+  }
 
   return (
     <AppScreen gap={16}>
@@ -25,6 +85,8 @@ export default function AddVehicleScreen() {
       <Text style={styles.heading}>{existing ? 'Edit vehicle' : 'Add vehicle'}</Text>
 
       <View style={styles.formCard}>
+        {!!error && <Text style={styles.error}>{error}</Text>}
+
         <TextField label="Vehicle name *" placeholder="e.g. Daily GTI" value={name} onChangeText={setName} />
 
         {/* TODO: expo-image-picker */}
@@ -57,8 +119,12 @@ export default function AddVehicleScreen() {
       </View>
 
       <View style={{ gap: 12 }}>
-        {/* TODO: VehicleService.createVehicle() / updateVehicle() */}
-        <Button label="Save vehicle" icon={<Check size={18} color={colors.white} strokeWidth={1.7} />} onPress={() => router.back()} />
+        <Button
+          label={saving ? 'Saving…' : 'Save vehicle'}
+          icon={<Check size={18} color={colors.white} strokeWidth={1.7} />}
+          onPress={handleSave}
+          disabled={saving}
+        />
         <Button label="Cancel" variant="secondary" onPress={() => router.back()} />
         <Text style={styles.note}>Save to your garage. You can edit specs later.</Text>
       </View>
@@ -68,6 +134,7 @@ export default function AddVehicleScreen() {
 
 const styles = StyleSheet.create({
   crumb: { fontFamily: fonts.medium, fontSize: 13, color: colors.accent },
+  error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80' },
   heading: { fontFamily: fonts.semibold, fontSize: 30, lineHeight: 36, color: colors.white },
   formCard: {
     gap: 16,
