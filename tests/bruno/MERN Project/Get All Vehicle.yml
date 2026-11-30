@@ -1,0 +1,20 @@
+info:
+  name: Get All Vehicle
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: https://accelly.helpoasis.org/api/vehicles?userId=mobile_demo_user
+  params:
+    - name: userId
+      value: mobile_demo_user
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

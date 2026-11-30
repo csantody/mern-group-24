@@ -1,0 +1,45 @@
+info:
+  name: GPS Session Field Test
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/vehicles/6b0cc6db3374294f1905b1fc/sessions
+  body:
+    type: json
+    data: |-
+      {
+        "startedAt": "2026-11-29T18:30:00Z",
+        "durationS": 16.5,
+        "peakG": 0.82,
+        "avgG": 0.74,
+        "topSpeedKmh": 102.4,
+        "distanceM": 420,
+        "zeroToHundredS": 7.4,
+        "peakHp": 197.5,
+        "samples": [
+          {
+            "t": 0,
+            "x": 0.01,
+            "y": 0.12,
+            "z": 0.98,
+            "v": 0
+          },
+          {
+            "t": 0.5,
+            "x": 0.02,
+            "y": 0.15,
+            "z": 1.01,
+            "v": 8.6
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

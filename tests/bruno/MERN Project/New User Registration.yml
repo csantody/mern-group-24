@@ -1,0 +1,30 @@
+info:
+  name: New User Registration
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/register
+  body:
+    type: json
+    data: |
+      
+      {
+        "firstName": "Bruno",
+        "lastName": "Tester",
+        "login": "bruno_api_test1",
+        "password": "BrunoTest123!",
+        "email": "bruno_api_test1@example.com"
+      }
+  auth:
+    type: basic
+    username: teamapi
+    password: aedomademedothis
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
