@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Logo from './Logo.tsx'
-import heroImage from '../assets/hero.jpg'
+import heroImage from '../assets/hero.webp'
 import './AuthLayout.css'
 
 type AuthLayoutProps = {
@@ -22,7 +22,7 @@ function AuthLayout({ heading, subheading, children }: AuthLayoutProps) {
           <p className="entry-lead">{subheading}</p>
         </div>
         <div className="entry-visual">
-          <img src={heroImage} alt="" />
+          <img src={heroImage} alt="Blue Honda Beat on a neighborhood street at sunset" width="960" height="640" />
         </div>
       </section>
 
