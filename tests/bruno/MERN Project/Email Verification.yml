@@ -1,0 +1,26 @@
+info:
+  name: Email Verification
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: http://127.0.0.1:5000/api/register
+  body:
+    type: json
+    data: |-
+      {
+        "firstName": "Email",
+        "lastName": "Tester",
+        "login": "email_test_nov27",
+        "password": "TestPassword123!",
+        "email": "email_test_nov27@example.com"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

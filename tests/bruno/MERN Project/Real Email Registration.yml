@@ -1,0 +1,26 @@
+info:
+  name: Real Email Registration
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: http://127.0.0.1:5000/api/register
+  body:
+    type: json
+    data: |-
+      {
+        "firstName": "Jasmine",
+        "lastName": "Tester",
+        "login": "real_email_test_01",
+        "password": "TestPassword123!",
+        "email": "jasfl2012@gmail.com"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
