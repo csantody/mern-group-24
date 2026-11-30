@@ -124,7 +124,8 @@ export async function clearUser() {
 }
 
 // Sensor data
-export type SensorReading = { timestamp: number; x: number; y: number; z: number };
+// v = GPS speed in km/h at that moment (only when GPS has a fix)
+export type SensorReading = { timestamp: number; x: number; y: number; z: number; v?: number };
 
 // Vehicles: /api/vehicles (Jasmine's backend/routes/vehicles.js)
 
@@ -138,7 +139,7 @@ export type VehicleInfo = {
 };
 
 // One sample as the API stores it. t = seconds since the run started.
-export type ApiSample = { t: number; x: number; y: number; z: number };
+export type ApiSample = { t: number; x: number; y: number; z: number; v?: number };
 
 export type Session = {
   id: string; // created by the server
@@ -147,6 +148,12 @@ export type Session = {
   peakG: number;
   avgG: number;
   samples: ApiSample[];
+  // GPS results. Sent by the app; saved once the backend accepts these fields (null = not measured)
+  topSpeedKmh?: number | null;
+  distanceM?: number | null;
+  zeroToHundredS?: number | null; // null if the run never reached 100 km/h from a stop
+  zeroToSixtyS?: number | null; // 0–60 mph (96.56 km/h), null if not reached
+  peakHp?: number | null; // estimated wheel hp = mass × acceleration × speed
 };
 
 // One document in the "vehicles" collection
@@ -197,7 +204,13 @@ export function toApiSamples(readings: SensorReading[]): ApiSample[] {
   for (let i = 0; i < readings.length && out.length < MAX_SAMPLES; i += step) {
     const r = readings[Math.floor(i)];
     // Rounded (ms for t, 0.0001 g for x/y/z) to keep the request well under Express's 100 KB body limit
-    out.push({ t: round((r.timestamp - t0) / 1000, 3), x: round(r.x, 4), y: round(r.y, 4), z: round(r.z, 4) });
+    out.push({
+      t: round((r.timestamp - t0) / 1000, 3),
+      x: round(r.x, 4),
+      y: round(r.y, 4),
+      z: round(r.z, 4),
+      ...(r.v !== undefined && { v: round(r.v, 1) }),
+    });
   }
   return out;
 }
@@ -207,8 +220,60 @@ export async function saveSession(vehicleId: string, session: Omit<Session, 'id'
   return unwrap(res, 'Could not save session').session;
 }
 
-// 1375 → "1,375 kg"
-export const formatKg = (kg: number) => `${String(Math.round(kg)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} kg`;
+// ============================================================
+// Units: everything is stored in metric (km/h, kg, m); only the display converts.
+// Default is imperial (mph, lb, ft/mi). Saved on the phone, changed in Settings.
+// ============================================================
+export type Units = 'imperial' | 'metric';
+const UNITS_KEY = 'accelly.units';
+let units: Units = 'imperial';
+
+export async function loadUnits(): Promise<Units> {
+  const saved = await SecureStore.getItemAsync(UNITS_KEY);
+  if (saved === 'imperial' || saved === 'metric') units = saved;
+  return units;
+}
+
+export async function setUnits(u: Units) {
+  units = u;
+  await SecureStore.setItemAsync(UNITS_KEY, u);
+}
+
+// Current units, refreshed whenever the screen comes into view (so a change in Settings shows everywhere)
+export function useUnits(): Units {
+  const [u, setU] = useState<Units>(units);
+  useFocusEffect(useCallback(() => setU(units), []));
+  return u;
+}
+
+const KMH_TO_MPH = 0.621371;
+const KG_TO_LB = 2.20462;
+const M_TO_FT = 3.28084;
+const withCommas = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// km/h → number in the chosen units (for charts)
+export const speedValue = (kmh: number, u: Units) => (u === 'imperial' ? kmh * KMH_TO_MPH : kmh);
+export const speedUnit = (u: Units) => (u === 'imperial' ? 'mph' : 'km/h');
+// 120 → "75 mph" / "120 km/h"
+export const formatSpeed = (kmh: number, u: Units) => `${Math.round(speedValue(kmh, u))} ${speedUnit(u)}`;
+
+// 420 → "1,378 ft" / "420 m"; long runs → "0.62 mi" / "1.20 km"
+export function formatDistance(m: number, u: Units) {
+  if (u === 'imperial') {
+    const ft = m * M_TO_FT;
+    return ft < 1000 ? `${withCommas(ft)} ft` : `${(m / 1609.344).toFixed(2)} mi`;
+  }
+  return m < 1000 ? `${withCommas(m)} m` : `${(m / 1000).toFixed(2)} km`;
+}
+
+// Weights: 1375 kg → "3,031 lb" / "1,375 kg"
+export const weightUnit = (u: Units) => (u === 'imperial' ? 'lb' : 'kg');
+export const kgToDisplay = (kg: number, u: Units) => (u === 'imperial' ? kg * KG_TO_LB : kg);
+export const displayToKg = (value: number, u: Units) => (u === 'imperial' ? value / KG_TO_LB : value);
+export const formatWeight = (kg: number, u: Units) => `${withCommas(kgToDisplay(kg, u))} ${weightUnit(u)}`;
+
+// Launch time label: 0–60 mph (imperial) or 0–100 km/h (metric)
+export const launchLabel = (u: Units) => (u === 'imperial' ? '0–60 mph' : '0–100 km/h');
 
 // "2026-11-16T21:05:00.000Z" → "Nov 16 · 4:05 PM" in the phone's time zone
 export function formatSessionDate(iso: string) {

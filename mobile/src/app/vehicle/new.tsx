@@ -3,12 +3,13 @@ import { View, Text, Pressable, ActivityIndicator, Alert, StyleSheet } from 'rea
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, ImagePlus, Trash2 } from 'lucide-react-native';
 import { AppScreen, TextField, Button } from '@/components/ui';
-import { getUser, getVehicle, createVehicle, updateVehicle, deleteVehicle, VehicleDoc } from '@/api';
+import { getUser, getVehicle, createVehicle, updateVehicle, deleteVehicle, VehicleDoc, useUnits, weightUnit, kgToDisplay, displayToKg } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly add vehicle · Dark mobile"
 // Also used for editing: /vehicle/new?id=<vehicle _id> loads the car and pre-fills the form.
 export default function AddVehicleScreen() {
+  const units = useUnits();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [existing, setExisting] = useState<VehicleDoc | null>(null);
   const [loadingExisting, setLoadingExisting] = useState(!!id);
@@ -26,8 +27,10 @@ export default function AddVehicleScreen() {
       .then((doc) => {
         setExisting(doc);
         setName(doc.vehicle.name);
-        setWeightWithout(String(doc.vehicle.weightWithoutDriver));
-        setWeightWith(String(doc.vehicle.weightWithDriver));
+        // shown in the chosen units (stored in kg)
+        const show = (kg: number) => String(Math.round(kgToDisplay(kg, units)));
+        setWeightWithout(show(doc.vehicle.weightWithoutDriver));
+        setWeightWith(show(doc.vehicle.weightWithDriver));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load vehicle'))
       .finally(() => setLoadingExisting(false));
@@ -50,8 +53,9 @@ export default function AddVehicleScreen() {
       const info = {
         userId: user.id,
         name: name.trim(),
-        weightWithoutDriver: without,
-        weightWithDriver: withDriver,
+        // the API stores kg
+        weightWithoutDriver: Math.round(displayToKg(without, units) * 10) / 10,
+        weightWithDriver: Math.round(displayToKg(withDriver, units) * 10) / 10,
         photoUrl: existing?.vehicle.photoUrl ?? null,
       };
       if (existing) {
@@ -125,16 +129,16 @@ export default function AddVehicleScreen() {
 
         <TextField
           label="Vehicle weight without driver *"
-          unit="kg"
-          placeholder="1375"
+          unit={weightUnit(units)}
+          placeholder={units === 'imperial' ? '3030' : '1375'}
           keyboardType="numeric"
           value={weightWithout}
           onChangeText={setWeightWithout}
         />
         <TextField
           label="Vehicle weight with driver *"
-          unit="kg"
-          placeholder="1450"
+          unit={weightUnit(units)}
+          placeholder={units === 'imperial' ? '3200' : '1450'}
           keyboardType="numeric"
           value={weightWith}
           onChangeText={setWeightWith}

@@ -3,13 +3,14 @@ import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppScreen, BackLink } from '@/components/ui';
 import { SpeedChart, ChartPoint } from '@/components/SpeedChart';
-import { getVehicle, VehicleDoc, formatSessionDate, formatKg } from '@/api';
+import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight, formatSpeed, formatDistance, speedValue, speedUnit, launchLabel } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly previous session · Dark mobile"
 // A session lives inside its vehicle's document, so this screen needs both IDs.
 export default function SessionDetailScreen() {
   const { id, vehicleId } = useLocalSearchParams<{ id: string; vehicleId: string }>();
+  const units = useUnits();
   const [doc, setDoc] = useState<VehicleDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -34,6 +35,13 @@ export default function SessionDetailScreen() {
       return { t: p.t, v: win.reduce((a, b) => a + b, 0) / win.length };
     });
   }, [s]);
+
+  // GPS speed trace (only for runs saved with GPS data)
+  const speedPoints = useMemo<ChartPoint[]>(
+    () => (s ? s.samples.filter((p) => p.v !== undefined).map((p) => ({ t: p.t, v: speedValue(p.v as number, units) })) : []),
+    [s, units],
+  );
+  const hasGps = s?.topSpeedKmh != null;
 
   if (loading) {
     return (
@@ -89,11 +97,36 @@ export default function SessionDetailScreen() {
 
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Run statistics</Text>
+        {hasGps ? (
+          <>
+            <View style={styles.row}>
+              <StatCard label="Top speed" value={formatSpeed(s.topSpeedKmh ?? 0, units)} />
+              <StatCard label="Distance" value={formatDistance(s.distanceM ?? 0, units)} />
+            </View>
+            <View style={styles.row}>
+              <StatCard
+                label={launchLabel(units)}
+                value={(() => {
+                  const t = units === 'imperial' ? s.zeroToSixtyS : s.zeroToHundredS;
+                  return t != null ? `${t.toFixed(1)} s` : '—';
+                })()}
+              />
+              <StatCard label="Estimated wheel power" value={s.peakHp != null ? `${s.peakHp.toFixed(0)} hp` : '—'} />
+            </View>
+          </>
+        ) : (
+          <Text style={styles.note}>No GPS data saved for this run.</Text>
+        )}
         <View style={styles.row}>
           <StatCard label="Duration" value={`${s.durationS.toFixed(1)} s`} />
           <StatCard label="Samples saved" value={String(s.samples.length)} />
         </View>
-        <Text style={styles.note}>Speed, distance, power and torque need GPS and aren’t calculated yet.</Text>
+        {speedPoints.length > 1 && (
+          <View style={[styles.chartCard, { gap: 12 }]}>
+            <Text style={styles.chartTitle}>Speed</Text>
+            <SpeedChart points={speedPoints} unit={speedUnit(units)} />
+          </View>
+        )}
       </View>
 
       {vehicle && (
@@ -105,11 +138,11 @@ export default function SessionDetailScreen() {
           <View style={[styles.row, { gap: 24 }]}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={styles.weightLabel}>With driver</Text>
-              <Text style={styles.weightValue}>{formatKg(vehicle.weightWithDriver)}</Text>
+              <Text style={styles.weightValue}>{formatWeight(vehicle.weightWithDriver, units)}</Text>
             </View>
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={styles.weightLabel}>Without driver</Text>
-              <Text style={styles.weightValue}>{formatKg(vehicle.weightWithoutDriver)}</Text>
+              <Text style={styles.weightValue}>{formatWeight(vehicle.weightWithoutDriver, units)}</Text>
             </View>
           </View>
           <Text style={styles.note}>Calibrated phone accelerometer · Not dyno measurements.</Text>

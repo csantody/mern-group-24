@@ -3,11 +3,12 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-nati
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { CarFront } from 'lucide-react-native';
 import { AppScreen, BackLink, Button, MetricCard, MetricRow, SessionRow } from '@/components/ui';
-import { getVehicle, VehicleDoc, formatSessionDate, formatKg } from '@/api';
+import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly vehicle detail · Dark mobile"
 export default function VehicleDetailScreen() {
+  const units = useUnits();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [doc, setDoc] = useState<VehicleDoc | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,8 +72,8 @@ export default function VehicleDetailScreen() {
       </View>
 
       <MetricRow>
-        <MetricCard label="Without driver" value={formatKg(vehicle.weightWithoutDriver)} />
-        <MetricCard label="With driver" value={formatKg(vehicle.weightWithDriver)} />
+        <MetricCard label="Without driver" value={formatWeight(vehicle.weightWithoutDriver, units)} />
+        <MetricCard label="With driver" value={formatWeight(vehicle.weightWithDriver, units)} />
       </MetricRow>
 
       <Button label="Start session" size="lg" onPress={() => router.push({ pathname: '/session/live', params: { vehicleId: doc._id } })} />

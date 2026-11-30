@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, Modal, Pressable, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Accelerometer } from 'expo-sensors';
+import * as Location from 'expo-location';
 import { AppScreen, AppMark, BackLink, Button, MetricCard, MetricRow } from '@/components/ui';
 import { colors, fonts } from '@/theme';
-import { SensorReading, saveSession, toApiSamples } from '@/api';
+import { SensorReading, saveSession, toApiSamples, getVehicle, useUnits, formatSpeed, formatDistance, launchLabel } from '@/api';
 
 // ------------------------------------------------------------
 // Calibration: during the 3-2-1 countdown the phone sits still, so the average reading
@@ -36,9 +37,22 @@ function makeRoadFrame(sum: Vec & { count: number }): RoadFrame {
   return { g, u, v, n };
 }
 
+// Distance in metres between two GPS fixes (haversine formula)
+function metresBetween(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+type GpsStatus = 'off' | 'waiting' | 'ok' | 'denied';
+
 // Figma: "Accelly session · Dark mobile"
 export default function LiveSessionScreen() {
   const { vehicleId } = useLocalSearchParams<{ vehicleId?: string }>();
+  const units = useUnits();
 
   const [recording, setRecording] = useState(false);
   const [elapsedS, setElapsedS] = useState(0);
@@ -49,6 +63,15 @@ export default function LiveSessionScreen() {
   const [error, setError] = useState('');
   const [countdown, setCountdown] = useState<number | null>(null); // 3, 2, 1, 0 (= GO!), null = hidden
 
+  // GPS
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>('off');
+  const [speedKmh, setSpeedKmh] = useState(0);
+  const [topSpeedKmh, setTopSpeedKmh] = useState(0);
+  const [distanceM, setDistanceM] = useState(0);
+  const [zeroToHundredS, setZeroToHundredS] = useState<number | null>(null);
+  const [zeroToSixtyS, setZeroToSixtyS] = useState<number | null>(null);
+  const [peakHp, setPeakHp] = useState(0);
+
   const samplesRef = useRef<SensorReading[]>([]);
   const recordingRef = useRef(false);
   const startTimeRef = useRef(0);
@@ -57,6 +80,27 @@ export default function LiveSessionScreen() {
   const calibratingRef = useRef(false);
   const calibSumRef = useRef({ x: 0, y: 0, z: 0, count: 0 });
   const frameRef = useRef<RoadFrame>(FLAT_FRAME);
+  const gpsSubRef = useRef<Location.LocationSubscription | null>(null);
+  const speedRef = useRef<number | null>(null); // latest GPS speed, m/s (null = no fix yet)
+  const lastFixRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const distanceRef = useRef(0);
+  const topSpeedRef = useRef(0);
+  const fromStopRef = useRef(false); // was the car (nearly) stopped at GO? needed for 0–100
+  const zeroToHundredRef = useRef<number | null>(null);
+  const zeroToSixtyRef = useRef<number | null>(null);
+  const peakHpRef = useRef(0);
+  const massRef = useRef<number | null>(null); // vehicle weight with driver, kg (for the hp estimate)
+
+  // Vehicle weight for the power estimate
+  useEffect(() => {
+    if (!vehicleId) return;
+    getVehicle(vehicleId)
+      .then((d) => (massRef.current = d.vehicle.weightWithDriver))
+      .catch(() => {}); // no weight → no hp estimate, everything else still works
+  }, [vehicleId]);
+
+  // Stop GPS when leaving the screen
+  useEffect(() => () => gpsSubRef.current?.remove(), []);
   const soft = colors.app.textSoft;
 
   useEffect(() => {
@@ -83,12 +127,22 @@ export default function LiveSessionScreen() {
       const z = dot(lin, f.n);
 
       const now = Date.now();
-      samplesRef.current.push({ timestamp: now, x, y, z });
+      const speed = speedRef.current; // m/s, or null without a GPS fix
+      samplesRef.current.push({ timestamp: now, x, y, z, ...(speed !== null && { v: speed * 3.6 }) });
 
       // Horizontal (along-the-road) acceleration
       const g = Math.sqrt(x * x + y * y);
       if (g > peakRef.current) peakRef.current = g;
       sumRef.current += g;
+
+      // Estimated wheel power: P = mass × acceleration × speed (only when moving)
+      if (massRef.current && speed !== null && speed > 2) {
+        const hp = (massRef.current * g * 9.81 * speed) / 745.7;
+        if (hp > peakHpRef.current) {
+          peakHpRef.current = hp;
+          setPeakHp(hp);
+        }
+      }
 
       const n = samplesRef.current.length;
       setPeakG(peakRef.current);
@@ -114,8 +168,56 @@ export default function LiveSessionScreen() {
     return () => clearTimeout(t);
   }, [countdown]);
 
+  // GPS: ask permission and start watching so it has a fix by GO!
+  const startGps = async () => {
+    if (gpsSubRef.current) return;
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      setGpsStatus('denied'); // the session still records acceleration
+      return;
+    }
+    setGpsStatus('waiting');
+    gpsSubRef.current = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 500, distanceInterval: 0 },
+      (loc) => {
+        const { latitude, longitude, speed, accuracy } = loc.coords;
+        const v = speed !== null && speed >= 0 ? speed : 0; // m/s
+        speedRef.current = v;
+        setSpeedKmh(v * 3.6);
+        setGpsStatus('ok');
+        if (!recordingRef.current) return;
+
+        // Distance: add up the gaps between fixes, ignoring inaccurate ones
+        const here = { latitude, longitude };
+        if (lastFixRef.current && (accuracy ?? 99) <= 25) distanceRef.current += metresBetween(lastFixRef.current, here);
+        lastFixRef.current = here;
+        setDistanceM(distanceRef.current);
+
+        if (v > topSpeedRef.current) {
+          topSpeedRef.current = v;
+          setTopSpeedKmh(v * 3.6);
+        }
+        // 0–60 mph (96.56 km/h) and 0–100 km/h: first time each is reached on a run that started from a stop
+        if (fromStopRef.current && zeroToSixtyRef.current === null && v * 3.6 >= 96.56) {
+          zeroToSixtyRef.current = (loc.timestamp - startTimeRef.current) / 1000;
+          setZeroToSixtyS(zeroToSixtyRef.current);
+        }
+        if (fromStopRef.current && zeroToHundredRef.current === null && v * 3.6 >= 100) {
+          zeroToHundredRef.current = (loc.timestamp - startTimeRef.current) / 1000;
+          setZeroToHundredS(zeroToHundredRef.current);
+        }
+      },
+    );
+  };
+
+  const stopGps = () => {
+    gpsSubRef.current?.remove();
+    gpsSubRef.current = null;
+  };
+
   const startCountdown = () => {
     setError('');
+    startGps();
     calibSumRef.current = { x: 0, y: 0, z: 0, count: 0 };
     calibratingRef.current = true;
     setCountdown(3);
@@ -125,6 +227,7 @@ export default function LiveSessionScreen() {
     if (countdown === null || countdown === 0) return; // already recording
     calibratingRef.current = false;
     setCountdown(null);
+    stopGps();
   };
 
   const startRecording = () => {
@@ -136,6 +239,19 @@ export default function LiveSessionScreen() {
     setAvgG(0);
     setSampleCount(0);
     setElapsedS(0);
+    // reset GPS results for this run
+    distanceRef.current = 0;
+    topSpeedRef.current = 0;
+    zeroToHundredRef.current = null;
+    zeroToSixtyRef.current = null;
+    peakHpRef.current = 0;
+    lastFixRef.current = null;
+    fromStopRef.current = speedRef.current === null || speedRef.current * 3.6 <= 5;
+    setDistanceM(0);
+    setTopSpeedKmh(0);
+    setZeroToHundredS(null);
+    setZeroToSixtyS(null);
+    setPeakHp(0);
     startTimeRef.current = Date.now();
     recordingRef.current = true;
     setRecording(true);
@@ -145,6 +261,8 @@ export default function LiveSessionScreen() {
   const stopRecording = async () => {
     recordingRef.current = false;
     setRecording(false);
+    const hadGps = speedRef.current !== null;
+    stopGps();
 
     const readings = samplesRef.current;
     if (!vehicleId) return setError('No vehicle selected. Go back and start the session from a vehicle.');
@@ -158,6 +276,12 @@ export default function LiveSessionScreen() {
         peakG: peakRef.current,
         avgG: sumRef.current / readings.length,
         samples: toApiSamples(readings), // converts to seconds-since-start, max 1000 samples
+        // GPS results (null when there was no GPS)
+        topSpeedKmh: hadGps ? topSpeedRef.current * 3.6 : null,
+        distanceM: hadGps ? distanceRef.current : null,
+        zeroToHundredS: zeroToHundredRef.current,
+        zeroToSixtyS: zeroToSixtyRef.current,
+        peakHp: peakHpRef.current > 0 ? peakHpRef.current : null,
       });
       router.back(); // Vehicle detail reloads and shows the new session at the top
     } catch (e) {
@@ -201,16 +325,23 @@ export default function LiveSessionScreen() {
         </View>
 
         <MetricRow>
-          <MetricCard label="Rolling average" value={`${avgG.toFixed(2)} g`} labelColor={soft} />
-          <MetricCard label="Best run" value="—" labelColor={soft} />
+          <MetricCard label="Speed" value={gpsStatus === 'ok' ? formatSpeed(speedKmh, units) : '—'} labelColor={soft} />
+          <MetricCard
+            label={launchLabel(units)}
+            value={(() => {
+              const t = units === 'imperial' ? zeroToSixtyS : zeroToHundredS;
+              return t !== null ? `${t.toFixed(1)} s` : '—';
+            })()}
+            labelColor={soft}
+          />
         </MetricRow>
         <MetricRow>
-          <MetricCard label="Estimated HP" value="—" labelColor={soft} />
+          <MetricCard label="Estimated HP" value={peakHp > 0 ? `${peakHp.toFixed(0)} hp` : '—'} labelColor={soft} />
           <MetricCard label="Estimated Torque" value="—" labelColor={soft} />
         </MetricRow>
         <MetricRow>
-          <MetricCard label="Top speed" value="—" labelColor={soft} />
-          <MetricCard label="Distance" value="—" labelColor={soft} />
+          <MetricCard label="Top speed" value={recording || topSpeedKmh > 0 ? formatSpeed(topSpeedKmh, units) : '—'} labelColor={soft} />
+          <MetricCard label="Distance" value={recording || distanceM > 0 ? formatDistance(distanceM, units) : '—'} labelColor={soft} />
         </MetricRow>
       </View>
 
@@ -223,7 +354,14 @@ export default function LiveSessionScreen() {
           disabled={saving || (countdown !== null && !recording)}
           style={recording ? { backgroundColor: '#D1342F' } : undefined}
         />
-        <Text style={styles.disclosure}>Calibrates during the countdown · Keep the phone still until GO!</Text>
+        <Text style={styles.disclosure}>
+          Calibrates during the countdown · Keep the phone still until GO!
+          {'\n'}
+          {gpsStatus === 'ok' && 'GPS: locked'}
+          {gpsStatus === 'waiting' && 'GPS: waiting for signal…'}
+          {gpsStatus === 'denied' && 'GPS: permission denied, speed and distance unavailable'}
+          {gpsStatus === 'off' && 'GPS starts when you tap Start session'}
+        </Text>
       </View>
 
       {/* Full-screen 3-2-1-GO! countdown. Tap to cancel before GO. */}
