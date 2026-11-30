@@ -1,0 +1,26 @@
+info:
+  name: Create GPS Test Car
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/vehicles
+  body:
+    type: json
+    data: |-
+      {
+        "userId": "gps_deployment_test",
+        "name": "GPS Production Test Car",
+        "weightWithoutDriver": 1375,
+        "weightWithDriver": 1450,
+        "photoUrl": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

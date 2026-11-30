@@ -1,0 +1,27 @@
+info:
+  name: Login Fail
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/login
+  body:
+    type: json
+    data: |
+      
+      {
+        "login": "remote_api_test1",
+        "password": "WrongPassword123!"
+      }
+  auth:
+    type: basic
+    username: teamapi
+    password: aedomademedothis
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

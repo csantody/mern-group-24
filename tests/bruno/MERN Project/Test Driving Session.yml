@@ -1,0 +1,39 @@
+info:
+  name: Test Driving Session
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/vehicles/6afb43ca2661205ebca17f52/sessions
+  body:
+    type: json
+    data: |-
+      {
+        "startedAt": "2026-11-16T15:42:00Z",
+        "durationS": 16.5,
+        "peakG": 0.82,
+        "avgG": 0.74,
+        "samples": [
+          {
+            "t": 0,
+            "x": 0.01,
+            "y": 0.12,
+            "z": 0.98
+          },
+          {
+            "t": 0.5,
+            "x": 0.02,
+            "y": 0.15,
+            "z": 1.01
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

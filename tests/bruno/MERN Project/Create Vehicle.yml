@@ -1,0 +1,26 @@
+info:
+  name: Create Vehicle
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: https://accelly.helpoasis.org/api/vehicles
+  body:
+    type: json
+    data: |-
+      {
+        "userId": "mobile_demo_user",
+        "name": "Example Car",
+        "weightWithoutDriver": 1375,
+        "weightWithDriver": 1450,
+        "photoUrl": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
