@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Logo from '../components/Logo.tsx'
+import WheelIcon from '../components/WheelIcon.tsx'
 import { getUser } from '../api.ts'
 import './Landing.css'
 
@@ -155,7 +156,9 @@ function Landing() {
                 </div>
                 <div className="panel">
                   <div className="panel-head">
-                    <span className="panel-icon" aria-hidden="true" />
+                    <span className="panel-icon" aria-hidden="true">
+                      <WheelIcon />
+                    </span>
                     <div className="panel-head-text">
                       <strong>Performance overview</strong>
                       <small>Example session</small>
@@ -203,7 +206,9 @@ function Landing() {
 
             <div className="phone">
               <div className="phone-head">
-                <span className="panel-icon" aria-hidden="true" />
+                <span className="panel-icon" aria-hidden="true">
+                  <WheelIcon />
+                </span>
                 <strong>Session</strong>
                 <span className="badge">Preview</span>
               </div>
