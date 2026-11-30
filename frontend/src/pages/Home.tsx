@@ -1,27 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import AppHeader from '../components/AppHeader.tsx'
 import UnitsToggle from '../components/UnitsToggle.tsx'
-import {
-  createVehicle,
-  deleteVehicle,
-  getUser,
-  getVehicles,
-  updateVehicle,
-  type VehicleDoc,
-  type VehicleInfo,
-} from '../api.ts'
+import { deleteVehicle, getUser, getVehicles, type VehicleDoc } from '../api.ts'
 import { analyzeSession, formatSessionDate, launchTime, sortSessions } from '../sessionMath.ts'
-import { displayToKg, formatWeight, kgToDisplay, launchLabel, useUnits, weightUnit, withCommas } from '../units.ts'
+import { formatWeight, kgToDisplay, launchLabel, useUnits, withCommas } from '../units.ts'
 import './Home.css'
-
-type VehicleForm = {
-  name: string
-  withDriver: string
-  withoutDriver: string
-}
-
-const emptyForm: VehicleForm = { name: '', withDriver: '', withoutDriver: '' }
 
 function CarIcon() {
   return (
@@ -73,17 +57,15 @@ function Home() {
   const user = getUser()
   const userId = user?.id
   const units = useUnits()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // After saving on the add/edit page, come back with that vehicle selected
+  const returnedId: string | null = location.state?.selectedId ?? null
 
   const [vehicles, setVehicles] = useState<VehicleDoc[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-
-  const [formMode, setFormMode] = useState<'add' | 'edit' | null>(null)
-  const [form, setForm] = useState<VehicleForm>(emptyForm)
-  const [formStart, setFormStart] = useState<VehicleForm>(emptyForm)
-  const [formError, setFormError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(returnedId)
 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -128,89 +110,10 @@ function Home() {
   }, null)
   const peakHp = sessionRows.reduce((max, row) => Math.max(max, row.stats.peakPowerHp), 0)
 
-  // Weight fields are typed in the chosen units and converted to kg before saving
-  const toFormValue = (kg: number) => String(Math.round(kgToDisplay(kg, units)))
-
-  const openAddForm = () => {
-    setForm(emptyForm)
-    setFormStart(emptyForm)
-    setFormError('')
-    setConfirmDelete(false)
-    setFormMode('add')
-  }
+  const openAddForm = () => navigate('/garage/new')
 
   const openEditForm = () => {
-    if (!selected) return
-    const start = {
-      name: selected.vehicle.name,
-      withDriver: toFormValue(selected.vehicle.weightWithDriver),
-      withoutDriver: toFormValue(selected.vehicle.weightWithoutDriver),
-    }
-    setForm(start)
-    setFormStart(start)
-    setFormError('')
-    setConfirmDelete(false)
-    setFormMode('edit')
-  }
-
-  const closeForm = () => {
-    setFormMode(null)
-    setFormError('')
-  }
-
-  // Converts a weight field to kg. An untouched field keeps its exact stored value,
-  // so editing in pounds doesn't nudge the saved kg through rounding.
-  const fieldToKg = (field: 'withDriver' | 'withoutDriver', storedKg: number | undefined) => {
-    if (formMode === 'edit' && storedKg !== undefined && form[field] === formStart[field]) return storedKg
-    return Math.round(displayToKg(Number(form[field]), units) * 10) / 10
-  }
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault()
-    const name = form.name.trim()
-    if (!name) {
-      setFormError('Give your vehicle a name.')
-      return
-    }
-    if (!(Number(form.withDriver) > 0) || !(Number(form.withoutDriver) > 0)) {
-      setFormError(`Enter both weights in ${weightUnit(units)}.`)
-      return
-    }
-    const editing = formMode === 'edit' ? selected : null
-    const weightWithDriver = fieldToKg('withDriver', editing?.vehicle.weightWithDriver)
-    const weightWithoutDriver = fieldToKg('withoutDriver', editing?.vehicle.weightWithoutDriver)
-    if (weightWithDriver < weightWithoutDriver) {
-      setFormError('Weight with driver should be at least the weight without driver.')
-      return
-    }
-
-    const info: VehicleInfo = {
-      userId: user.id,
-      name,
-      weightWithDriver,
-      weightWithoutDriver,
-      photoUrl: editing?.vehicle.photoUrl ?? null,
-    }
-
-    setSaving(true)
-    setFormError('')
-    try {
-      if (editing) {
-        const updated = await updateVehicle(editing._id, info)
-        setVehicles((list) => list.map((v) => (v._id === editing._id ? { ...updated, sessions: updated.sessions ?? v.sessions } : v)))
-      } else {
-        const created = await createVehicle(info)
-        setVehicles((list) => [...list, created])
-        setSelectedId(created._id)
-        setShowDetails(false)
-        setShowAllSessions(false)
-      }
-      setFormMode(null)
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save the vehicle.')
-    } finally {
-      setSaving(false)
-    }
+    if (selected) navigate(`/garage/${selected._id}/edit`)
   }
 
   const handleDelete = async () => {
@@ -225,7 +128,6 @@ function Home() {
       setConfirmDelete(false)
       setShowDetails(false)
       setShowAllSessions(false)
-      if (formMode === 'edit') setFormMode(null)
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Could not delete the vehicle.')
     } finally {
@@ -239,7 +141,6 @@ function Home() {
     setShowAllSessions(false)
     setConfirmDelete(false)
     setDeleteError('')
-    if (formMode === 'edit') setFormMode(null)
   }
 
   // Power to weight: hp per tonne (metric) or pounds per hp (imperial)
@@ -312,62 +213,11 @@ function Home() {
               </ul>
             )}
 
-            {!loading && !loadError &&
-              (formMode ? (
-                <form className="vehicle-form" onSubmit={handleSubmit} noValidate>
-                  <strong>{formMode === 'edit' ? 'Edit vehicle' : 'Add vehicle'}</strong>
-                  {formError && (
-                    <p className="vehicle-form-error" role="alert">
-                      {formError}
-                    </p>
-                  )}
-                  <label htmlFor="vehicleName">Name</label>
-                  <input
-                    id="vehicleName"
-                    type="text"
-                    placeholder="e.g. Track Civic"
-                    maxLength={120}
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                  <div className="vehicle-form-row">
-                    <div>
-                      <label htmlFor="vehicleWithDriver">With driver ({weightUnit(units)})</label>
-                      <input
-                        id="vehicleWithDriver"
-                        type="number"
-                        min="1"
-                        inputMode="numeric"
-                        value={form.withDriver}
-                        onChange={(e) => setForm({ ...form, withDriver: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="vehicleWithoutDriver">Without driver ({weightUnit(units)})</label>
-                      <input
-                        id="vehicleWithoutDriver"
-                        type="number"
-                        min="1"
-                        inputMode="numeric"
-                        value={form.withoutDriver}
-                        onChange={(e) => setForm({ ...form, withoutDriver: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  <div className="vehicle-form-actions">
-                    <button type="button" className="home-btn home-btn-ghost" onClick={closeForm} disabled={saving}>
-                      Cancel
-                    </button>
-                    <button id="saveVehicle" type="submit" className="home-btn home-btn-primary" disabled={saving}>
-                      {saving ? 'Saving…' : 'Save'}
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <button id="addVehicle" type="button" className="add-vehicle" onClick={openAddForm}>
-                  <span aria-hidden="true">+</span> Add vehicle
-                </button>
-              ))}
+            {!loading && !loadError && (
+              <button id="addVehicle" type="button" className="add-vehicle" onClick={openAddForm}>
+                <span aria-hidden="true">+</span> Add vehicle
+              </button>
+            )}
           </section>
 
           {selected && (

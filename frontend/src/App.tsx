@@ -9,6 +9,7 @@ import VerifyEmail from './pages/VerifyEmail.tsx'
 import ForgotPassword from './pages/ForgotPassword.tsx'
 import ResetPassword from './pages/ResetPassword.tsx'
 import SessionOverview from './pages/SessionOverview.tsx'
+import VehicleForm from './pages/VehicleForm.tsx'
 
 function App() {
   return (
@@ -23,6 +24,8 @@ function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/sessions/:vehicleId/:sessionId" element={<SessionOverview />} />
+      <Route path="/garage/new" element={<VehicleForm />} />
+      <Route path="/garage/:vehicleId/edit" element={<VehicleForm />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
