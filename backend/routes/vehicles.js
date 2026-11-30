@@ -15,9 +15,20 @@ function parseId(id) {
   return new ObjectId(id);
 }
 
+// Required numeric fields must be finite numbers.
 function validNumber(value) {
   return typeof value === "number" &&
     Number.isFinite(value);
+}
+
+// Optional numeric fields may be omitted, null,
+// or a finite number.
+function validOptionalNumber(value) {
+  return (
+    value === undefined ||
+    value === null ||
+    validNumber(value)
+  );
 }
 
 // Validate and accept only supported vehicle fields.
@@ -71,46 +82,99 @@ function validateVehicle(body) {
 }
 
 // Validate one driving session.
+// Supports both original accelerometer sessions
+// and sessions containing optional GPS measurements.
 function validateSession(body) {
   if (!body || typeof body !== "object" ||
       Array.isArray(body)) {
     return { error: "Session object is required" };
   }
 
+  // Require a valid timestamp with timezone.
   if (typeof body.startedAt !== "string" ||
       !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(body.startedAt) ||
       !Number.isFinite(Date.parse(body.startedAt))) {
-    return { error: "startedAt must be an ISO 8601 timestamp with timezone" };
+    return {
+      error: "startedAt must be an ISO 8601 timestamp with timezone"
+    };
   }
 
+  // Original required session fields.
   if (!validNumber(body.durationS) || body.durationS < 0 ||
       !validNumber(body.peakG) || body.peakG < 0 ||
       !validNumber(body.avgG) || body.avgG < 0) {
     return { error: "Invalid durationS, peakG, or avgG" };
   }
 
+  // New optional GPS and performance measurements.
+  const optionalSessionFields = [
+    "topSpeedKmh",
+    "distanceM",
+    "zeroToHundredS",
+    "peakHp"
+  ];
+
+  for (const field of optionalSessionFields) {
+    if (!validOptionalNumber(body[field])) {
+      return {
+        error: `${field} must be a finite number or null`
+      };
+    }
+  }
+
+  // Validate accelerometer samples.
+  // Each sample may optionally include GPS speed "v".
   if (!Array.isArray(body.samples) ||
       body.samples.length > 1000 ||
       !body.samples.every(s =>
-        s && typeof s === "object" &&
-        ["t", "x", "y", "z"].every(k => validNumber(s[k])) &&
-        s.t >= 0
+        s &&
+        typeof s === "object" &&
+        !Array.isArray(s) &&
+        ["t", "x", "y", "z"].every(k =>
+          validNumber(s[k])
+        ) &&
+        s.t >= 0 &&
+        validOptionalNumber(s.v)
       )) {
-    return { error: "samples must be an array of up to 1000 valid samples" };
+    return {
+      error: "samples must be an array of up to 1000 valid samples with optional numeric or null v"
+    };
   }
 
-  return {
-    session: {
-      id: randomUUID(), // Server generates the session ID.
-      startedAt: body.startedAt,
-      durationS: body.durationS,
-      peakG: body.peakG,
-      avgG: body.avgG,
-      samples: body.samples.map(s => ({
-        t: s.t, x: s.x, y: s.y, z: s.z
-      }))
-    }
+  // Build the session using supported fields only.
+  // Existing required fields are always preserved.
+  const session = {
+    id: randomUUID(),
+    startedAt: body.startedAt,
+    durationS: body.durationS,
+    peakG: body.peakG,
+    avgG: body.avgG,
+    samples: body.samples.map(s => {
+      const sample = {
+        t: s.t,
+        x: s.x,
+        y: s.y,
+        z: s.z
+      };
+
+      // Preserve v only if the client supplied it.
+      if (s.v !== undefined) {
+        sample.v = s.v;
+      }
+
+      return sample;
+    })
   };
+
+  // Preserve optional session measurements only
+  // when they were included in the request.
+  for (const field of optionalSessionFields) {
+    if (body[field] !== undefined) {
+      session[field] = body[field];
+    }
+  }
+
+  return { session };
 }
 
 // GET /api/vehicles?userId=...
@@ -131,7 +195,9 @@ router.get("/", async (req, res) => {
     return res.status(200).json(results);
   } catch (err) {
     console.error("Get vehicles error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
@@ -139,20 +205,29 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const id = parseId(req.params.id);
+
     if (!id) {
-      return res.status(400).json({ error: "Invalid vehicle ID" });
+      return res.status(400).json({
+        error: "Invalid vehicle ID"
+      });
     }
 
-    const doc = await vehicles().findOne({ _id: id });
+    const doc = await vehicles().findOne({
+      _id: id
+    });
 
     if (!doc) {
-      return res.status(404).json({ error: "Vehicle not found" });
+      return res.status(404).json({
+        error: "Vehicle not found"
+      });
     }
 
     return res.status(200).json(doc);
   } catch (err) {
     console.error("Get vehicle error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
@@ -160,7 +235,10 @@ router.get("/:id", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { vehicle, error } = validateVehicle(req.body);
-    if (error) return res.status(400).json({ error });
+
+    if (error) {
+      return res.status(400).json({ error });
+    }
 
     const doc = {
       vehicle,
@@ -175,7 +253,9 @@ router.post("/", async (req, res) => {
     });
   } catch (err) {
     console.error("Create vehicle error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
@@ -183,12 +263,18 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
   try {
     const id = parseId(req.params.id);
+
     if (!id) {
-      return res.status(400).json({ error: "Invalid vehicle ID" });
+      return res.status(400).json({
+        error: "Invalid vehicle ID"
+      });
     }
 
     const { vehicle, error } = validateVehicle(req.body);
-    if (error) return res.status(400).json({ error });
+
+    if (error) {
+      return res.status(400).json({ error });
+    }
 
     const result = await vehicles().updateOne(
       { _id: id },
@@ -196,14 +282,21 @@ router.put("/:id", async (req, res) => {
     );
 
     if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Vehicle not found" });
+      return res.status(404).json({
+        error: "Vehicle not found"
+      });
     }
 
-    const updated = await vehicles().findOne({ _id: id });
+    const updated = await vehicles().findOne({
+      _id: id
+    });
+
     return res.status(200).json(updated);
   } catch (err) {
     console.error("Update vehicle error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
@@ -211,14 +304,21 @@ router.put("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   try {
     const id = parseId(req.params.id);
+
     if (!id) {
-      return res.status(400).json({ error: "Invalid vehicle ID" });
+      return res.status(400).json({
+        error: "Invalid vehicle ID"
+      });
     }
 
-    const result = await vehicles().deleteOne({ _id: id });
+    const result = await vehicles().deleteOne({
+      _id: id
+    });
 
     if (result.deletedCount === 0) {
-      return res.status(404).json({ error: "Vehicle not found" });
+      return res.status(404).json({
+        error: "Vehicle not found"
+      });
     }
 
     return res.status(200).json({
@@ -226,7 +326,9 @@ router.delete("/:id", async (req, res) => {
     });
   } catch (err) {
     console.error("Delete vehicle error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
@@ -234,21 +336,30 @@ router.delete("/:id", async (req, res) => {
 router.post("/:id/sessions", async (req, res) => {
   try {
     const id = parseId(req.params.id);
+
     if (!id) {
-      return res.status(400).json({ error: "Invalid vehicle ID" });
+      return res.status(400).json({
+        error: "Invalid vehicle ID"
+      });
     }
 
     const { session, error } = validateSession(req.body);
-    if (error) return res.status(400).json({ error });
 
-    // Atomically append the session to the existing array.
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    // Atomically append the validated session.
+    // Optional GPS measurements are retained.
     const result = await vehicles().updateOne(
       { _id: id },
       { $push: { sessions: session } }
     );
 
     if (result.matchedCount === 0) {
-      return res.status(404).json({ error: "Vehicle not found" });
+      return res.status(404).json({
+        error: "Vehicle not found"
+      });
     }
 
     return res.status(201).json({
@@ -257,7 +368,9 @@ router.post("/:id/sessions", async (req, res) => {
     });
   } catch (err) {
     console.error("Add session error:", err);
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error"
+    });
   }
 });
 
