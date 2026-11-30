@@ -317,3 +317,78 @@ export function useVehicles() {
 
   return { vehicles, loading, error };
 }
+
+// ============================================================
+// Session math, same formulas as the web app (frontend/src/sessionMath.ts) so both show
+// the same 0–60 / estimated wheel hp for a session
+// ============================================================
+const GRAVITY = 9.81;
+const WATTS_PER_HP = 745.7;
+const KMH_60MPH = 60 / 0.621371;
+
+export type SpeedPoint = { t: number; kmh: number };
+
+export type SessionStats = {
+  speed: SpeedPoint[]; // speed trace in km/h (GPS when recorded, otherwise estimated)
+  fromGps: boolean;
+  zeroTo100: number | null; // seconds to 100 km/h, null if never reached
+  zeroTo60: number | null; // seconds to 60 mph, null if never reached
+  topSpeedKmh: number;
+  distanceM: number;
+  peakPowerHp: number;
+};
+
+// First time the trace crosses `target` km/h, interpolated between samples
+function timeToSpeed(speed: SpeedPoint[], target: number): number | null {
+  for (let i = 1; i < speed.length; i++) {
+    const a = speed[i - 1];
+    const b = speed[i];
+    if (a.kmh < target && b.kmh >= target) return a.t + ((target - a.kmh) / (b.kmh - a.kmh)) * (b.t - a.t);
+  }
+  return null;
+}
+
+// Speed, distance, launch times and power for one run. GPS results saved with the session are
+// used when present; otherwise everything is estimated from the accelerometer and vehicle mass.
+export function analyzeSession(session: Session, massKg: number): SessionStats {
+  const samples = [...(session.samples ?? [])].sort((a, b) => a.t - b.t);
+  const fromGps = samples.filter((s) => typeof s.v === 'number').length >= 2;
+  const horizontalG = (s: ApiSample) => Math.hypot(s.x, s.y);
+
+  const speed: SpeedPoint[] = [];
+  let v = 0; // m/s
+  let distance = 0;
+  let top = 0;
+  let peakPower = 0;
+
+  samples.forEach((cur, i) => {
+    if (i > 0) {
+      const prev = samples[i - 1];
+      const dt = cur.t - prev.t;
+      const a = ((horizontalG(prev) + horizontalG(cur)) / 2) * GRAVITY;
+      let nextV = v + a * dt;
+      if (fromGps) nextV = typeof cur.v === 'number' ? cur.v / 3.6 : v;
+      distance += ((v + nextV) / 2) * dt;
+      v = nextV;
+      peakPower = Math.max(peakPower, massKg * a * v);
+    } else if (fromGps && typeof cur.v === 'number') {
+      v = cur.v / 3.6;
+    }
+    top = Math.max(top, v);
+    speed.push({ t: cur.t, kmh: v * 3.6 });
+  });
+
+  return {
+    speed,
+    fromGps,
+    zeroTo100: session.zeroToHundredS ?? timeToSpeed(speed, 100),
+    zeroTo60: session.zeroToSixtyS ?? timeToSpeed(speed, KMH_60MPH),
+    topSpeedKmh: session.topSpeedKmh ?? top * 3.6,
+    distanceM: session.distanceM ?? distance,
+    peakPowerHp: session.peakHp ?? peakPower / WATTS_PER_HP,
+  };
+}
+
+// Launch time in the chosen units: 0–60 mph (imperial) or 0–100 km/h (metric)
+export const launchTime = (stats: SessionStats, u: Units) => (u === 'imperial' ? stats.zeroTo60 : stats.zeroTo100);
+export const formatLaunch = (t: number | null) => (t !== null ? `${t.toFixed(1)} s` : '—');

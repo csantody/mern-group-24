@@ -3,7 +3,7 @@ import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppScreen, BackLink } from '@/components/ui';
 import { SpeedChart, ChartPoint } from '@/components/SpeedChart';
-import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight, formatSpeed, formatDistance, speedValue, speedUnit, launchLabel } from '@/api';
+import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight, formatSpeed, formatDistance, speedValue, speedUnit, launchLabel, analyzeSession, launchTime, formatLaunch } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly previous session · Dark mobile"
@@ -36,12 +36,13 @@ export default function SessionDetailScreen() {
     });
   }, [s]);
 
-  // GPS speed trace (only for runs saved with GPS data)
+  // Speed, 0–60/0–100, distance and power, using the same math as the web app
+  // (GPS speed when the run has it, otherwise estimated from the accelerometer)
+  const stats = useMemo(() => (s && doc ? analyzeSession(s, doc.vehicle.weightWithDriver) : null), [s, doc]);
   const speedPoints = useMemo<ChartPoint[]>(
-    () => (s ? s.samples.filter((p) => p.v !== undefined).map((p) => ({ t: p.t, v: speedValue(p.v as number, units) })) : []),
-    [s, units],
+    () => (stats ? stats.speed.map((p) => ({ t: p.t, v: speedValue(p.kmh, units) })) : []),
+    [stats, units],
   );
-  const hasGps = s?.topSpeedKmh != null;
 
   if (loading) {
     return (
@@ -97,25 +98,20 @@ export default function SessionDetailScreen() {
 
       <View style={{ gap: 12 }}>
         <Text style={styles.sectionTitle}>Run statistics</Text>
-        {hasGps ? (
+        {stats && (
           <>
             <View style={styles.row}>
-              <StatCard label="Top speed" value={formatSpeed(s.topSpeedKmh ?? 0, units)} />
-              <StatCard label="Distance" value={formatDistance(s.distanceM ?? 0, units)} />
+              <StatCard label={launchLabel(units)} value={formatLaunch(launchTime(stats, units))} />
+              <StatCard label="Estimated wheel power" value={`${Math.round(stats.peakPowerHp)} hp`} />
             </View>
             <View style={styles.row}>
-              <StatCard
-                label={launchLabel(units)}
-                value={(() => {
-                  const t = units === 'imperial' ? s.zeroToSixtyS : s.zeroToHundredS;
-                  return t != null ? `${t.toFixed(1)} s` : '—';
-                })()}
-              />
-              <StatCard label="Estimated wheel power" value={s.peakHp != null ? `${s.peakHp.toFixed(0)} hp` : '—'} />
+              <StatCard label="Top speed" value={formatSpeed(stats.topSpeedKmh, units)} />
+              <StatCard label="Distance" value={formatDistance(stats.distanceM, units)} />
             </View>
+            <Text style={styles.note}>
+              {stats.fromGps ? 'Speed from GPS' : 'No GPS for this run, so speed is estimated from the accelerometer'} · not a dyno measurement.
+            </Text>
           </>
-        ) : (
-          <Text style={styles.note}>No GPS data saved for this run.</Text>
         )}
         <View style={styles.row}>
           <StatCard label="Duration" value={`${s.durationS.toFixed(1)} s`} />
@@ -123,7 +119,7 @@ export default function SessionDetailScreen() {
         </View>
         {speedPoints.length > 1 && (
           <View style={[styles.chartCard, { gap: 12 }]}>
-            <Text style={styles.chartTitle}>Speed</Text>
+            <Text style={styles.chartTitle}>Speed{stats && !stats.fromGps ? ' (estimated)' : ''}</Text>
             <SpeedChart points={speedPoints} unit={speedUnit(units)} />
           </View>
         )}

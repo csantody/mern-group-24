@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-nati
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { CarFront } from 'lucide-react-native';
 import { AppScreen, BackLink, Button, MetricCard, MetricRow, SessionRow } from '@/components/ui';
-import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight } from '@/api';
+import { getVehicle, VehicleDoc, formatSessionDate, useUnits, formatWeight, analyzeSession, launchTime, formatLaunch, launchLabel } from '@/api';
 import { colors, fonts } from '@/theme';
 
 // Figma: "Accelly vehicle detail · Dark mobile"
@@ -83,16 +83,21 @@ export default function VehicleDetailScreen() {
           <Text style={styles.sectionTitle}>Recent sessions</Text>
         </View>
         <View style={{ gap: 10 }}>
-          {sessions.map((s) => (
-            <SessionRow
-              key={s.id}
-              title={formatSessionDate(s.startedAt)}
-              subtitle={`Peak ${s.peakG.toFixed(2)} g · Avg ${s.avgG.toFixed(2)} g`}
-              value={`${s.durationS.toFixed(1)} s`}
-              valueLabel="duration"
-              onPress={() => router.push({ pathname: '/session/[id]', params: { id: s.id, vehicleId: doc._id } })}
-            />
-          ))}
+          {sessions.map((s) => {
+            const stats = analyzeSession(s, vehicle.weightWithDriver);
+            return (
+              <SessionRow
+                key={s.id}
+                title={formatSessionDate(s.startedAt)}
+                subtitle={`Peak ${s.peakG.toFixed(2)} g · ${s.durationS.toFixed(1)} s`}
+                extraValue={formatLaunch(launchTime(stats, units))}
+                extraLabel={launchLabel(units)}
+                value={`${Math.round(stats.peakPowerHp)} hp`}
+                valueLabel="Est. wheel"
+                onPress={() => router.push({ pathname: '/session/[id]', params: { id: s.id, vehicleId: doc._id } })}
+              />
+            );
+          })}
           {sessions.length === 0 && <Text style={styles.empty}>No sessions yet.</Text>}
         </View>
       </View>

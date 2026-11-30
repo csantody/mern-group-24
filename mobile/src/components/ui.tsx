@@ -2,6 +2,7 @@
 import { ReactNode } from 'react';
 import { View, Text, TextInput, TextInputProps, Pressable, ScrollView, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { SafeAreaView, Edge } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { SvgXml } from 'react-native-svg';
 import { ArrowLeft, CarFront, ChevronRight } from 'lucide-react-native';
 import { APP_MARK_XML, RIM_ICON_XML } from '@/logo';
@@ -87,7 +88,7 @@ type AppScreenProps = {
   showHeader?: boolean;
   gap?: number;
   contentStyle?: StyleProp<ViewStyle>;
-  edges?: Edge[]; // tab screens leave 'bottom' to the tab bar
+  edges?: Edge[];
 };
 
 // Standard signed-in screen: safe area + optional app header + scrolling content
@@ -96,7 +97,8 @@ export function AppScreen({ children, showHeader = true, gap = 20, contentStyle,
   const initials = user ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase() : '';
   return (
     <SafeAreaView style={appScreenStyles.safe} edges={edges}>
-      {showHeader && <AppHeader initials={initials} />}
+      {/* Tapping the profile circle opens Settings */}
+      {showHeader && <AppHeader initials={initials} onProfilePress={() => router.push('/settings')} />}
       <ScrollView contentContainerStyle={[appScreenStyles.content, { gap }, contentStyle]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
@@ -285,15 +287,29 @@ const vehicleRowStyles = StyleSheet.create({
 // SessionRow
 // ------------------------------------------------------------
 // Figma: "Recent session" (Vehicle detail)
-type SessionRowProps = { title: string; subtitle: string; value: string; valueLabel: string; onPress: () => void };
+type SessionRowProps = {
+  title: string;
+  subtitle: string;
+  value: string;
+  valueLabel: string;
+  extraValue?: string; // optional second result shown before `value` (e.g. 0–60 time)
+  extraLabel?: string;
+  onPress: () => void;
+};
 
-export function SessionRow({ title, subtitle, value, valueLabel, onPress }: SessionRowProps) {
+export function SessionRow({ title, subtitle, value, valueLabel, extraValue, extraLabel, onPress }: SessionRowProps) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [sessionRowStyles.row, pressed && { opacity: 0.85 }]}>
       <View style={sessionRowStyles.summary}>
         <Text style={sessionRowStyles.date} numberOfLines={1}>{title}</Text>
         <Text style={sessionRowStyles.sub} numberOfLines={1}>{subtitle}</Text>
       </View>
+      {extraValue !== undefined && (
+        <View style={sessionRowStyles.result}>
+          <Text style={sessionRowStyles.time}>{extraValue}</Text>
+          <Text style={sessionRowStyles.range}>{extraLabel}</Text>
+        </View>
+      )}
       <View style={sessionRowStyles.result}>
         <Text style={sessionRowStyles.time}>{value}</Text>
         <Text style={sessionRowStyles.range}>{valueLabel}</Text>

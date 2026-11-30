@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import { AppScreen, Button } from '@/components/ui';
+import { AppScreen, BackLink, Button } from '@/components/ui';
 import { colors, fonts } from '@/theme';
 import { clearUser, getUser, useUnits, setUnits, Units } from '@/api';
 
-// Not in Figma: account info, app version and sign out
+// Not in Figma: account info, units, app version and sign out. Opened by tapping the profile circle.
 export default function SettingsScreen() {
   const user = getUser();
   const savedUnits = useUnits();
@@ -19,7 +19,8 @@ export default function SettingsScreen() {
   };
 
   return (
-    <AppScreen gap={24} edges={['top']}>
+    <AppScreen gap={24} showHeader={false}>
+      <BackLink label="Back" onPress={() => router.back()} />
       <Text style={styles.heading}>Settings</Text>
 
       <View style={styles.card}>
@@ -54,6 +55,7 @@ export default function SettingsScreen() {
           variant="secondary"
           onPress={async () => {
             await clearUser();
+            router.dismissAll(); // close Settings and anything under it
             router.replace('/login');
           }}
         />
