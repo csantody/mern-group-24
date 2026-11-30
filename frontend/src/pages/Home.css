@@ -672,3 +672,120 @@
     padding: 16px 16px 24px;
   }
 }
+
+/* ---------- Garage: live data states, delete, units ---------- */
+
+.home-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.home-btn-danger {
+  background: transparent;
+  border-color: var(--border);
+  color: #d9534f;
+}
+
+.home-btn-danger:hover:not(:disabled) {
+  border-color: #d9534f;
+}
+
+.home-btn-danger-solid {
+  background: #c0392b;
+  color: #ffffff;
+}
+
+.home-btn-danger-solid:hover:not(:disabled) {
+  background: #a93226;
+}
+
+.garage-status {
+  margin: 0 0 14px;
+  padding: 18px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.garage-status-error {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+  border-style: solid;
+  border-color: rgba(192, 57, 43, 0.4);
+  color: #e36b5d;
+}
+
+.delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid rgba(192, 57, 43, 0.4);
+  border-radius: 14px;
+  background: rgba(192, 57, 43, 0.08);
+}
+
+.delete-confirm p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.units-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 10px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.units-option {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.units-option:hover {
+  color: var(--text);
+}
+
+.units-option-active,
+.units-option-active:hover {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.units-option:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .home-heading {
+    flex-wrap: wrap;
+  }
+
+  .units-toggle {
+    margin-top: 0;
+  }
+
+  .vehicle-actions {
+    flex-wrap: wrap;
+  }
+
+  .vehicle-actions .home-btn-wide {
+    flex-basis: 100%;
+  }
+}
