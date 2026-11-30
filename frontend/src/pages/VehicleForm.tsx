@@ -140,7 +140,7 @@ function VehicleForm() {
 
   return (
     <div className="home">
-      <AppHeader user={user} active="tabGarage" />
+      <AppHeader user={user} />
 
       <main className="vf-main">
         <Link id="garageReturn" to="/home#garage" className="vf-return" state={existing ? { selectedId: existing._id } : undefined}>

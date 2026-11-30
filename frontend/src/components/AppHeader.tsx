@@ -3,15 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Logo from './Logo.tsx'
 import { clearUser, type User } from '../api.ts'
 
-export type TabId = 'tabHome' | 'tabGarage' | 'tabSessions'
-
-const tabs: { id: TabId; label: string; href: string }[] = [
-  { id: 'tabHome', label: 'Home', href: '/home#top' },
-  { id: 'tabGarage', label: 'Garage', href: '/home#garage' },
-  { id: 'tabSessions', label: 'Sessions', href: '/home#sessions' },
-]
-
-function AppHeader({ user, active }: { user: User; active: TabId }) {
+function AppHeader({ user }: { user: User }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const initials = `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase()
@@ -26,19 +18,6 @@ function AppHeader({ user, active }: { user: User; active: TabId }) {
           <a className="home-brand" href="/" aria-label="Accelly landing page">
             <Logo size="sm" />
           </a>
-          <nav className="home-tabs" aria-label="Main">
-            {tabs.map((tab) => (
-              <a
-                key={tab.id}
-                id={tab.id}
-                href={tab.href}
-                className={tab.id === active ? 'home-tab home-tab-active' : 'home-tab'}
-                aria-current={tab.id === active ? 'page' : undefined}
-              >
-                {tab.label}
-              </a>
-            ))}
-          </nav>
           <div className="home-actions">
             <button id="helpButton" type="button" className="icon-button" aria-label="Help">
               <svg viewBox="0 0 24 24" aria-hidden="true">

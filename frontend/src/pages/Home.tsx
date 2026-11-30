@@ -153,7 +153,7 @@ function Home() {
 
   return (
     <div className="home" id="top">
-      <AppHeader user={user} active="tabHome" />
+      <AppHeader user={user} />
 
       <main className="home-main">
         <div className="home-heading">

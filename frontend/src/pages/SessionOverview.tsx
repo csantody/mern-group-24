@@ -135,7 +135,7 @@ function SessionOverview() {
   if (loading || !session || !doc) {
     return (
       <div className="home">
-        <AppHeader user={user} active="tabSessions" />
+        <AppHeader user={user} />
         <main className="home-main">
           {backLink}
           {loading ? (
@@ -169,7 +169,7 @@ function SessionOverview() {
 
   return (
     <div className="home">
-      <AppHeader user={user} active="tabSessions" />
+      <AppHeader user={user} />
 
       <main className="home-main">
         {backLink}
